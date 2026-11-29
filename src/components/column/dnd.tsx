@@ -190,14 +190,26 @@ export function Dnd() {
           }
         } : undefined}
       >
-        {allItems.map((id, i) => (
-          <li key={id} className={compact ? "w-full shrink-0 snap-center" : "min-w-0"}>
-            <SortableCardWrapper id={id} readerColumn={compact ? currentColumnID : undefined}
-              waitForBatch={waitingForBatch}
-              deferRender={!compact && i >= 6}
-              prepare={compact && (i === index || (batchReady && Math.abs(i - index) === 1))} order={{ first: i === 0, last: i === allItems.length - 1, move: step => move(i, step) }} />
-          </li>
-        ))}
+        {allItems.map((id, i) => {
+          let readerState: ItemsProps["readerState"]
+          if (compact) {
+            readerState = "idle"
+            if (i === index) readerState = "active"
+            else if (batchReady && Math.abs(i - index) === 1) readerState = "preload"
+          }
+          return (
+            <li key={id} className={compact ? "w-full shrink-0 snap-center" : "min-w-0"}>
+              <SortableCardWrapper
+                id={id}
+                readerColumn={compact ? currentColumnID : undefined}
+                readerState={readerState}
+                waitForBatch={waitingForBatch}
+                deferRender={!compact && i >= 6}
+                order={{ first: i === 0, last: i === allItems.length - 1, move: step => move(i, step) }}
+              />
+            </li>
+          )
+        })}
       </ol>
       <p className="sr-only" role="status">{announcement}</p>
     </DndWrapper>
@@ -279,7 +291,7 @@ function CardOverlay({ id }: { id: SourceID }) {
   )
 }
 
-function SortableCardWrapper({ id, order, readerColumn, prepare, waitForBatch, deferRender }: ItemsProps) {
+function SortableCardWrapper({ id, order, readerColumn, readerState, waitForBatch, deferRender }: ItemsProps) {
   const {
     isDragging,
     setNodeRef,
@@ -300,7 +312,7 @@ function SortableCardWrapper({ id, order, readerColumn, prepare, waitForBatch, d
         id={id}
         order={order}
         readerColumn={readerColumn}
-        prepare={prepare}
+        readerState={readerState}
         waitForBatch={waitForBatch}
         deferRender={deferRender}
         isDragging={isDragging}

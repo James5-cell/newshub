@@ -15,16 +15,16 @@ export interface ItemsProps extends React.HTMLAttributes<HTMLDivElement> {
   id: SourceID
   order?: { first: boolean, last: boolean, move: (direction: number) => void }
   readerColumn?: FixedColumnID
-  prepare?: boolean
+  readerState?: "active" | "preload" | "idle"
   waitForBatch?: boolean
   deferRender?: boolean
   isDragging?: boolean
   setHandleRef?: (ref: HTMLElement | null) => void
 }
 
-type NewsCardProps = Pick<ItemsProps, "id" | "setHandleRef" | "order" | "readerColumn" | "waitForBatch">
+type NewsCardProps = Pick<ItemsProps, "id" | "setHandleRef" | "order" | "readerColumn" | "readerState" | "waitForBatch">
 
-export const CardWrapper = forwardRef<HTMLElement, ItemsProps>(({ id, order, isDragging, prepare, waitForBatch, deferRender, readerColumn, setHandleRef, style, ...props }, dndRef) => {
+export const CardWrapper = forwardRef<HTMLElement, ItemsProps>(({ id, order, isDragging, readerState, waitForBatch, deferRender, readerColumn, setHandleRef, style, ...props }, dndRef) => {
   const ref = useRef<HTMLDivElement>(null)
 
   const inView = useInView(ref, {
@@ -50,12 +50,16 @@ export const CardWrapper = forwardRef<HTMLElement, ItemsProps>(({ id, order, isD
       }}
       {...props}
     >
-      {(prepare || inView) && <NewsCard waitForBatch={waitForBatch} readerColumn={readerColumn} id={id} order={order} setHandleRef={setHandleRef} />}
+      {(readerState ? readerState !== "idle" : inView) && (
+        <div className="contents" inert={readerState === "preload"}>
+          <NewsCard waitForBatch={waitForBatch} readerState={readerState} readerColumn={readerColumn} id={id} order={order} setHandleRef={setHandleRef} />
+        </div>
+      )}
     </div>
   )
 })
 
-function NewsCard({ id, setHandleRef, order, readerColumn, waitForBatch }: NewsCardProps) {
+function NewsCard({ id, setHandleRef, order, readerColumn, readerState, waitForBatch }: NewsCardProps) {
   const [ordering, setOrdering] = useState(false)
   const orderButtonRef = useRef<HTMLButtonElement | null>(null)
   const { refresh, isRefreshing, limitReached, resetAt } = useRefetch()
@@ -112,7 +116,7 @@ function NewsCard({ id, setHandleRef, order, readerColumn, waitForBatch }: NewsC
 
   const iconUrl = getIconUrl()
 
-  const { data, isFetching, isError } = useQuery({
+  const { data, isFetching, isError, refetch } = useQuery({
     queryKey: ["source", id],
     enabled: !waitForBatch,
     queryFn: async ({ queryKey }) => {
@@ -154,6 +158,17 @@ function NewsCard({ id, setHandleRef, order, readerColumn, waitForBatch }: NewsC
     refetchOnWindowFocus: false,
     retry: false,
   })
+
+  // An adjacent card may finish its first request before the reader ever sees it.
+  const wasPreloaded = useRef(false)
+  useEffect(() => {
+    if (readerState === "preload") {
+      wasPreloaded.current = true
+    } else if (readerState === "active" && wasPreloaded.current && !waitForBatch && !isFetching) {
+      wasPreloaded.current = false
+      if (isError && !data?.items.length) void refetch()
+    }
+  }, [readerState, waitForBatch, isFetching, isError, data, refetch])
 
   const { isFocused, toggleFocus } = useFocusWith(id)
 

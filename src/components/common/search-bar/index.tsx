@@ -1,3 +1,4 @@
+import { safeSessionStorage } from "@shared/storage"
 import * as Dialog from "@radix-ui/react-dialog"
 import { Command } from "cmdk"
 import type { SourceID } from "@shared/types"
@@ -61,7 +62,11 @@ export function SearchBar() {
   const { history } = useRouter()
   const { data: catData, isError: directoryError, isLoading: directoryLoading, refetch: reloadDirectory } = useSourceCategories()
 
-  const [query, setQuery] = useState("")
+  const [query, setQuery] = useState(() => opened ? safeSessionStorage.getItem("newshub-search-draft") ?? "" : "")
+  useEffect(() => {
+    if (opened) safeSessionStorage.setItem("newshub-search-draft", query)
+    else safeSessionStorage.removeItem("newshub-search-draft")
+  }, [opened, query])
   const [debouncedQuery, setDebouncedQuery] = useState("")
 
   useEffect(() => {

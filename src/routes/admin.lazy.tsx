@@ -691,6 +691,30 @@ function StaticSourceManager({ isAdmin }: { isAdmin: boolean }) {
   )
 }
 
+function SourceSwitch({ name, active, disabled, onToggle }: {
+  name: string
+  active: boolean
+  disabled: boolean
+  onToggle: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      disabled={disabled}
+      role="switch"
+      aria-checked={active}
+      aria-label={`${active ? "停用" : "啟用"}${name}`}
+      className="grid h-11 w-11 shrink-0 place-items-center justify-self-end rounded-md"
+    >
+      <span aria-hidden="true" className={$("relative w-8 h-[18px] rounded-full", active ? "bg-white/25" : "bg-white/10")}>
+        <span className={$("absolute top-[2px] h-[14px] w-[14px] rounded-full transition-all",
+          active ? "left-[15px] bg-white/90" : "left-[2px] bg-neutral-400")} />
+      </span>
+    </button>
+  )
+}
+
 // ────────────────────────────────────────────────
 // Static Source Row (hover-reveal editing)
 // ────────────────────────────────────────────────
@@ -795,19 +819,20 @@ function StaticSourceRow({ source, onToggle, onUpdateTraits, isSaving, selected,
       className={$(
         "group relative flex flex-col transition-all duration-300 border-b border-white/5",
         "bg-white/[0.02] hover:bg-white/[0.05]",
-        !source.is_active && "op-40",
       )}
     >
       {/* Primary row */}
-      <div className="flex items-center gap-3 px-4 py-3">
+      <div className="grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-2 px-4 py-3 md:flex md:gap-3">
         {/* Checkbox for bulk select */}
-        <input
-          type="checkbox"
-          aria-label={`選取${source.name}`}
-          checked={selected}
-          onChange={onSelect}
-          className="accent-white/50 cursor-pointer w-3.5 h-3.5"
-        />
+        <label className="grid w-11 h-11 place-items-center cursor-pointer">
+          <input
+            type="checkbox"
+            aria-label={`選取${source.name}`}
+            checked={selected}
+            onChange={onSelect}
+            className="accent-white/50 cursor-pointer w-3.5 h-3.5"
+          />
+        </label>
 
         <div
           className="w-7 h-7 rounded-full bg-cover bg-center flex-shrink-0 border border-white/8"
@@ -834,11 +859,11 @@ function StaticSourceRow({ source, onToggle, onUpdateTraits, isSaving, selected,
         </div>
 
         {/* Hover-reveal actions */}
-        <div className="flex items-center gap-2 flex-shrink-0">
+        <div className="col-span-3 flex items-center justify-end gap-2 flex-shrink-0">
           <button
             type="button"
             onClick={() => setIsOpen(!isOpen)}
-            className="op-35 hover:op-80 transition-all duration-300 text-xs p-1"
+            className="grid h-11 w-11 place-items-center rounded-md text-neutral-300 hover:bg-white/8"
             title="編輯屬性"
           >
             <span className="i-ph:sliders-horizontal-duotone text-sm inline-block" />
@@ -847,31 +872,13 @@ function StaticSourceRow({ source, onToggle, onUpdateTraits, isSaving, selected,
           <button
             type="button"
             onClick={onDelete}
-            className="op-35 hover:op-80 hover:text-red-400 transition-all duration-300 text-xs p-1"
+            className="grid h-11 w-11 place-items-center rounded-md text-neutral-400 hover:bg-red-500/10 hover:text-red-400"
             title="從我的來源庫移除"
           >
             <span className="i-ph:trash-duotone text-sm inline-block" />
           </button>
 
-          <button
-            type="button"
-            onClick={onToggle}
-            disabled={disabled}
-            role="switch"
-            aria-checked={!!source.is_active}
-            aria-label={`${source.is_active ? "停用" : "啟用"}${source.name}`}
-            className={$(
-              "relative w-8 h-[18px] rounded-full transition-all duration-300 cursor-pointer flex-shrink-0",
-              source.is_active ? "bg-white/15" : "bg-white/5",
-            )}
-          >
-            <span
-              className={$(
-                "absolute top-[2px] w-[14px] h-[14px] rounded-full transition-all duration-300",
-                source.is_active ? "left-[15px] bg-white/70" : "left-[2px] bg-white/25",
-              )}
-            />
-          </button>
+          <SourceSwitch name={source.name} active={!!source.is_active} disabled={disabled} onToggle={onToggle} />
         </div>
       </div>
 
@@ -1386,9 +1393,8 @@ function SourceRow({ source, onToggle, onDelete, onEdit, isUpdating }: {
   return (
     <div
       className={$(
-        "group flex items-center gap-4 px-4 py-3 transition-all duration-300",
+        "grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-2 px-4 py-3 md:flex md:gap-4",
         "bg-white/[0.02] hover:bg-white/[0.05]",
-        !source.is_active && "op-35",
       )}
     >
       <div
@@ -1398,7 +1404,7 @@ function SourceRow({ source, onToggle, onDelete, onEdit, isUpdating }: {
         {!avatarUrl && <span className="i-ph:rss-simple-duotone text-xs op-40" />}
       </div>
 
-      <div className="flex-1 min-w-0">
+      <div className="col-span-2 flex-1 min-w-0">
         <div className="flex items-center gap-2">
           <span className="text-sm font-medium op-85 truncate">{source.name}</span>
           <span className="text-xs text-neutral-400 font-mono">
@@ -1421,12 +1427,12 @@ function SourceRow({ source, onToggle, onDelete, onEdit, isUpdating }: {
         </div>
       </div>
 
-      <div className="flex items-center gap-1.5 flex-shrink-0">
+      <div className="col-span-2 flex items-center gap-2 shrink-0">
         <button
           type="button"
           onClick={onEdit}
           disabled={isUpdating}
-          className="p-1.5 rounded-md hover:bg-white/8 transition-colors duration-200 op-40 hover:op-90"
+          className="grid h-11 w-11 place-items-center rounded-md text-neutral-300 hover:bg-white/8"
           title="編輯"
         >
           <span className="i-ph:pencil-simple-duotone text-sm inline-block" />
@@ -1435,33 +1441,14 @@ function SourceRow({ source, onToggle, onDelete, onEdit, isUpdating }: {
           type="button"
           onClick={onDelete}
           disabled={isUpdating}
-          className="p-1.5 rounded-md hover:bg-red-500/10 transition-colors duration-200 op-25 hover:op-70 hover:text-red-400"
+          className="grid h-11 w-11 place-items-center rounded-md text-neutral-400 hover:text-red-400 hover:bg-red-500/10"
           title="刪除"
         >
           <span className="i-ph:trash-duotone text-sm inline-block" />
         </button>
       </div>
 
-      {/* Toggle: always visible but minimal */}
-      <button
-        type="button"
-        onClick={onToggle}
-        disabled={isUpdating}
-        role="switch"
-        aria-checked={!!source.is_active}
-        aria-label={`${source.is_active ? "停用" : "啟用"}${source.name}`}
-        className={$(
-          "relative w-8 h-[18px] rounded-full transition-all duration-300 cursor-pointer flex-shrink-0",
-          source.is_active ? "bg-white/15" : "bg-white/5",
-        )}
-      >
-        <span
-          className={$(
-            "absolute top-[2px] w-[14px] h-[14px] rounded-full transition-all duration-300",
-            source.is_active ? "left-[15px] bg-white/70" : "left-[2px] bg-white/25",
-          )}
-        />
-      </button>
+      <SourceSwitch name={source.name} active={!!source.is_active} disabled={isUpdating} onToggle={onToggle} />
     </div>
   )
 }

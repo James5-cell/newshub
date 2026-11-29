@@ -128,7 +128,6 @@ header:has(#dropdown-menu) {
 
 .reader-feed {
   overflow-anchor: none;
-  overscroll-behavior-y: contain;
 }
 
 .deferred-source-card {
@@ -151,6 +150,74 @@ header:has(#dropdown-menu) {
   font-size: 0.8125rem;
 }
 
+.column-navigation > div,
+.column-navigation nav {
+  max-width: 100%;
+  min-width: 0;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.news-source-rail .source-card-header {
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+}
+
+.news-source-rail .source-card-header > :first-child {
+  flex: 1 1 8rem;
+}
+
+.news-source-rail .source-card-header > :last-child {
+  margin-inline-start: auto;
+}
+
+@media (max-width: 767px) {
+  .reader-layout > header {
+    padding-inline: clamp(8px, 4vw, 20px);
+  }
+
+  .reader-layout > header .font-brand {
+    font-size: clamp(24px, 1.5rem, 28px);
+  }
+
+  .reader-layout > header svg[aria-label="logo"] {
+    width: 36px;
+    height: 36px;
+  }
+
+  .reader-layout > header .gap-2 {
+    gap: 8px;
+  }
+
+  .column-navigation nav {
+    gap: 4px;
+    padding-inline: 4px;
+  }
+
+  .column-navigation nav a {
+    padding: 4px 6px;
+    min-height: max(44px, 1.6em);
+    min-width: 44px;
+    justify-content: center;
+  }
+
+  .column-navigation > div > button {
+    padding-inline: 8px;
+    min-width: 44px;
+    height: clamp(44px, 2.75rem, 54px);
+  }
+
+  .reader-layout > header .w-11,
+  .source-switcher button,
+  .source-card-header button.min-w-11,
+  .source-card-header button.w-11 {
+    width: clamp(44px, 2.75rem, 54px);
+    min-width: 44px;
+    height: clamp(44px, 2.75rem, 54px);
+    min-height: 44px;
+  }
+}
+
 .column-navigation nav {
   padding-block: 0;
 }
@@ -158,7 +225,6 @@ header:has(#dropdown-menu) {
 .column-navigation nav a {
   display: inline-flex;
   align-items: center;
-  min-height: 2.75rem;
 }
 
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 767px) {
