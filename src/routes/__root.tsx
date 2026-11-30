@@ -1,19 +1,21 @@
 import "~/styles/globals.css"
 import "virtual:uno.css"
-import { Navigate, Outlet, createRootRouteWithContext } from "@tanstack/react-router"
+import { CatchBoundary, Navigate, Outlet, createRootRouteWithContext } from "@tanstack/react-router"
 import { TanStackRouterDevtools } from "@tanstack/router-devtools"
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools"
 import type { QueryClient } from "@tanstack/react-query"
 import { isMobile } from "react-device-detect"
+import { Suspense, lazy } from "react"
 import { useReconcileFocus } from "~/hooks/useSourceCategories"
 import { Header } from "~/components/header"
 import { GlobalOverlayScrollbar } from "~/components/common/overlay-scrollbar"
 import { Footer } from "~/components/footer"
 import { Toast } from "~/components/common/toast"
-import { SearchBar } from "~/components/common/search-bar"
-import { NewsNowMascot } from "~/components/mascot"
+import { SearchEntry } from "~/components/common/search-bar/entry"
 import { useMascotVisibility } from "~/hooks/useMascotVisibility"
 import { PostSomaAnalytics } from "~/components/analytics/PostSomaAnalytics"
+
+const NewsNowMascot = lazy(() => import("~/components/mascot").then(module => ({ default: module.NewsNowMascot })))
 
 export const Route = createRootRouteWithContext<{
   queryClient: QueryClient
@@ -70,8 +72,14 @@ function RootComponent() {
         </footer>
       </GlobalOverlayScrollbar>
       <Toast />
-      <SearchBar />
-      {!mascotHidden && <NewsNowMascot />}
+      <SearchEntry />
+      {!mascotHidden && (
+        <CatchBoundary getResetKey={() => "mascot"} errorComponent={() => null}>
+          <Suspense>
+            <NewsNowMascot />
+          </Suspense>
+        </CatchBoundary>
+      )}
       <PostSomaAnalytics />
       {import.meta.env.DEV && (
         <>

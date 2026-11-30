@@ -158,8 +158,10 @@ function AdminPage() {
   const [showForm, setShowForm] = useState(false)
 
   const formRef = useRef<HTMLDivElement>(null)
+  const formTriggerRef = useRef<HTMLButtonElement>(null)
+  const addSourceRef = useRef<HTMLButtonElement>(null)
   const formSaving = showForm && (createMutation.isPending || updateMutation.isPending)
-  const openForm = (source: AdminSource | null) => {
+  const openForm = (source: AdminSource | null, trigger: HTMLButtonElement) => {
     if (showForm && source?.id === editingSource?.id) {
       formRef.current?.querySelector<HTMLInputElement>("input")?.focus()
       return
@@ -169,6 +171,7 @@ function AdminPage() {
     }
     createMutation.reset()
     updateMutation.reset()
+    formTriggerRef.current = trigger
     setEditingSource(source)
     setShowForm(true)
   }
@@ -178,12 +181,19 @@ function AdminPage() {
   }
 
   useEffect(() => {
-    if (showForm) formRef.current?.querySelector<HTMLInputElement>("input")?.focus()
+    if (showForm) {
+      formRef.current?.querySelector<HTMLInputElement>("input")?.focus()
+    } else if (formTriggerRef.current) {
+      const trigger = formTriggerRef.current.isConnected ? formTriggerRef.current : addSourceRef.current
+      formTriggerRef.current = null
+      trigger?.focus()
+    }
   }, [showForm, editingSource?.id])
 
   if (checkingLogin || checkingAdmin) {
     return (
       <div className="flex items-center justify-center min-h-[60vh] gap-3" role="status">
+        <h1 className="sr-only">來源管理</h1>
         <span className="i-ph:circle-dashed-duotone text-xl animate-spin op-20" />
         <span className="text-sm text-neutral-400">{checkingLogin ? "正在確認登入狀態…" : "正在確認管理員權限…"}</span>
       </div>
@@ -193,6 +203,7 @@ function AdminPage() {
   if (loginCheckFailed || adminCheckError) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4" role="status">
+        <h1 className="sr-only">來源管理</h1>
         <p className="text-sm text-neutral-300">{loginCheckFailed ? "無法確認登入狀態，請稍後重試。" : "無法確認管理員權限，請稍後重試。"}</p>
         <button type="button" onClick={() => loginCheckFailed ? retryLoginCheck() : retryAdminCheck()} className="text-sm text-red-300 hover:text-red-200 underline underline-offset-4">重試</button>
         <Link to="/" className="text-sm text-neutral-400 hover:text-white">返回首頁</Link>
@@ -203,10 +214,11 @@ function AdminPage() {
   if (!enableLogin || !loggedIn) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] gap-6">
+        <h1 className="sr-only">來源管理</h1>
         <span className="i-ph:lock-duotone text-3xl op-20" />
         <p className="text-sm text-neutral-300">{enableLogin ? "請先登入 GitHub 帳號" : "目前未開放登入，無法進入來源管理。"}</p>
         {enableLogin && <button type="button" onClick={login} className="text-sm text-red-300 hover:text-red-200 underline underline-offset-4">登入 GitHub</button>}
-        <Link to="/" className="text-xs op-50 hover:op-80 transition-opacity">
+        <Link to="/" className="text-xs text-neutral-300 hover:text-white transition-colors">
           返回首頁
         </Link>
       </div>
@@ -216,9 +228,10 @@ function AdminPage() {
   if (!adminCheck?.isAdmin) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] gap-6">
+        <h1 className="sr-only">來源管理</h1>
         <span className="i-ph:shield-warning-duotone text-3xl op-20" />
-        <p className="text-sm op-40 tracking-wide">你沒有管理員權限</p>
-        <Link to="/" className="text-xs op-50 hover:op-80 transition-opacity">
+        <p className="text-sm text-neutral-300 tracking-wide">你沒有管理員權限</p>
+        <Link to="/" className="text-xs text-neutral-300 hover:text-white transition-colors">
           返回首頁
         </Link>
       </div>
@@ -233,16 +246,16 @@ function AdminPage() {
           <h1 className="text-xl font-medium tracking-tight op-90">來源管理</h1>
           <p className="text-sm text-neutral-400 mt-1">管理動態與靜態來源的分類、權重與顯隱</p>
         </div>
-        <div className="flex items-center gap-3">
-          {!showForm && !editingSource && (
-            <button
-              type="button"
-              onClick={() => openForm(null)}
-              className="text-sm min-h-11 px-3 py-1.5 rounded-md border border-white/15 op-85 hover:op-100 hover:border-white/20 transition-all duration-300"
-            >
-              新增來源
-            </button>
-          )}
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            ref={addSourceRef}
+            type="button"
+            hidden={showForm}
+            onClick={event => openForm(null, event.currentTarget)}
+            className="text-sm min-h-11 px-3 py-1.5 rounded-md border border-white/15 op-85 hover:op-100 hover:border-white/20 transition-all duration-300"
+          >
+            新增來源
+          </button>
           <Link to="/" className="inline-flex items-center min-h-11 px-2 text-sm text-neutral-300 hover:text-white">
             返回首頁
           </Link>
@@ -295,7 +308,7 @@ function AdminPage() {
         ) : !allSources.length ? (
           <div className="flex items-center gap-3 text-sm text-neutral-400">
             <span>尚無動態來源。</span>
-            {!showForm && <button type="button" onClick={() => openForm(null)} className="min-h-11 text-red-300 underline">新增第一個來源</button>}
+            <button type="button" hidden={showForm} onClick={event => openForm(null, event.currentTarget)} className="min-h-11 text-red-300 underline">新增第一個來源</button>
           </div>
         ) : (
           <div className="flex flex-col gap-px rounded-xl overflow-hidden border border-white/5">
@@ -307,7 +320,7 @@ function AdminPage() {
                   id: source.id,
                   is_active: source.is_active ? 0 : 1,
                 })}
-                onEdit={() => openForm(source)}
+                onEdit={trigger => openForm(source, trigger)}
                 onDelete={() => {
                   if (confirm(`確定要刪除「${source.name}」嗎？`)) {
                     deleteMutation.mutate(source.id)
@@ -839,22 +852,22 @@ function StaticSourceRow({ source, onToggle, onUpdateTraits, isSaving, selected,
           style={{ backgroundImage: `url(/icons/${source.id.split('-')[0]}.png)` }}
         />
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="text-sm font-medium op-85 truncate">{source.name}</span>
             {/* Inline indicators: only show non-default / exception states */}
             {!source.is_active && (
-              <span className="text-[9px] px-1.5 py-0.5 rounded bg-white/5 op-50">隱藏</span>
+              <span className="text-xs px-1.5 py-0.5 rounded bg-white/5 text-neutral-400">隱藏</span>
             )}
             {mainstreamNum === 1 && (
-              <span className="text-[9px] px-1.5 py-0.5 rounded bg-white/5 op-40">新聞</span>
+              <span className="text-xs px-1.5 py-0.5 rounded bg-white/5 text-neutral-400">新聞</span>
             )}
             {weightNum !== 0 && (
-              <span className="text-[9px] px-1.5 py-0.5 rounded bg-white/5 op-30 font-mono">{weightNum}</span>
+              <span className="text-xs px-1.5 py-0.5 rounded bg-white/5 text-neutral-400 font-mono">{weightNum}</span>
             )}
             {/* Save status */}
             {saveStatus === "saving" && <span className="text-[9px] op-40 animate-pulse">...</span>}
             {saveStatus === "saved" && <span className="text-xs text-green-300">已儲存</span>}
-            {saveStatus === "error" && <span className="text-[9px] text-red-400/60" title={errorMsg}>error</span>}
+            {saveStatus === "error" && <span className="text-xs text-red-300" title={errorMsg}>error</span>}
           </div>
         </div>
 
@@ -893,44 +906,44 @@ function StaticSourceRow({ source, onToggle, onUpdateTraits, isSaving, selected,
             className="overflow-hidden"
           >
             <div className="px-4 pb-3 pt-1 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] border-t border-white/5">
-              <label className="flex items-center gap-1.5 op-50 hover:op-80 transition-opacity">
-                <span className="op-60">歸屬</span>
+              <label className="flex items-center gap-1.5 text-neutral-300">
+                <span className="text-neutral-400 shrink-0">歸屬</span>
                 <select
                   value={isMainstream}
                   onChange={(e) => setIsMainstream(e.target.value)}
                   onBlur={handleBlur}
                   disabled={disabled}
-                  className="bg-transparent border-b border-white/10 outline-none text-center py-0.5 focus:border-white/30 transition-colors"
+                  className="bg-transparent border-b border-white/10 text-center py-0.5 focus:border-white/30 transition-colors"
                 >
                   <option value="-1">依系統</option>
                   <option value="1">加入新聞</option>
                   <option value="0">排除新聞</option>
                 </select>
               </label>
-              <label className="flex items-center gap-1.5 op-50 hover:op-80 transition-opacity" title="站方預設排序；訪客可在首頁自行拖曳">
-                <span className="op-60">權重</span>
+              <label className="flex items-center gap-1.5 text-neutral-300" title="站方預設排序；訪客可在首頁自行拖曳">
+                <span className="text-neutral-400">權重</span>
                 <input
                   type="number"
                   value={weight}
                   onChange={(e) => setWeight(e.target.value)}
                   onBlur={handleBlur}
                   disabled={disabled}
-                  className="bg-transparent border-b border-white/10 outline-none w-10 text-center py-0.5 focus:border-white/30 transition-colors font-mono"
+                  className="bg-transparent border-b border-white/10 w-10 text-center py-0.5 focus:border-white/30 transition-colors font-mono"
                 />
               </label>
-              <label className="flex items-center gap-1.5 op-50 hover:op-80 transition-opacity">
-                <span className="op-60">Badge</span>
+              <label className="flex items-center gap-1.5 text-neutral-300">
+                <span className="text-neutral-400">Badge</span>
                 <input
                   value={badgeLabel}
                   onChange={(e) => setBadgeLabel(e.target.value)}
                   onBlur={handleBlur}
                   disabled={disabled}
                   placeholder="—"
-                  className="bg-transparent border-b border-white/10 outline-none w-14 text-center py-0.5 focus:border-white/30 transition-colors"
+                  className="bg-transparent border-b border-white/10 w-14 text-center py-0.5 focus:border-white/30 transition-colors"
                 />
               </label>
-              <label className="flex flex-1 items-center gap-1.5 op-50 hover:op-80 transition-opacity min-w-0">
-                <span className="op-60 flex-shrink-0">標籤</span>
+              <label className="flex flex-1 items-center gap-1.5 text-neutral-300 min-w-0">
+                <span className="text-neutral-400 shrink-0">標籤</span>
                 <input
                   value={tags}
                   onChange={(e) => setTags(e.target.value)}
@@ -938,7 +951,7 @@ function StaticSourceRow({ source, onToggle, onUpdateTraits, isSaving, selected,
                   onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleBlur() } }}
                   disabled={disabled}
                   placeholder="news, ai"
-                  className="bg-transparent border-b border-white/10 outline-none flex-1 min-w-0 py-0.5 focus:border-white/30 transition-colors"
+                  className="bg-transparent border-b border-white/10 flex-1 min-w-0 py-0.5 focus:border-white/30 transition-colors"
                 />
               </label>
             </div>
@@ -1052,7 +1065,7 @@ function AddSourceForm({ onSubmit, onCancelEdit, editingSource, isLoading, error
 
   }
 
-  const inputClass = "w-full px-3 py-2 rounded-md bg-white/[0.03] border border-white/8 focus-visible:outline-red-400 focus:border-red-400/60 transition-all duration-300 text-base md:text-sm placeholder:text-neutral-400"
+  const inputClass = "w-full min-w-0 px-3 py-2 rounded-md bg-white/[0.03] border border-white/8 focus-visible:outline-red-400 focus:border-red-400/60 transition-all duration-300 text-base md:text-sm placeholder:text-neutral-400"
   const labelClass = "text-xs text-neutral-300 mb-1.5 block"
 
   return (
@@ -1081,9 +1094,9 @@ function AddSourceForm({ onSubmit, onCancelEdit, editingSource, isLoading, error
           {!editingSource && (
             <div className="border-b border-white/5 pb-5">
               <label htmlFor="source-discover" className={labelClass}>URL (網站或 RSS/Atom 訂閱連結)</label>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <input id="source-discover"
-                  className={inputClass}
+                  className={`${inputClass} flex-[1_1_12rem]`}
                   placeholder="例如 https://example.com 或 https://example.com/feed.xml"
                   value={inputUrl}
                   onChange={e => setInputUrl(e.target.value)}
@@ -1093,7 +1106,7 @@ function AddSourceForm({ onSubmit, onCancelEdit, editingSource, isLoading, error
                   onClick={handleDiscover}
                   disabled={isDiscovering || !inputUrl.trim()}
                   className={$(
-                    "px-4 py-2 rounded-md text-xs font-medium border border-white/10 hover:border-white/25 hover:bg-white/5 whitespace-nowrap transition-all",
+                    "min-h-11 px-3 py-2 rounded-md text-xs font-medium border border-white/10 hover:border-white/25 hover:bg-white/5 transition-all",
                     (isDiscovering || !inputUrl.trim()) && "op-20 cursor-not-allowed"
                   )}
                 >
@@ -1101,13 +1114,13 @@ function AddSourceForm({ onSubmit, onCancelEdit, editingSource, isLoading, error
                 </button>
               </div>
               {discoverError && (
-                <p className="text-[10px] text-red-400/70 mt-1">{discoverError}</p>
+                <p className="text-xs text-red-300 mt-1">{discoverError}</p>
               )}
 
               {/* Discovered feed options */}
               {discoveredFeeds.length > 0 && (
                 <div className="mt-3 bg-white/[0.015] border border-white/5 rounded-md p-3">
-                  <p className="text-[10px] op-40 mb-2 font-sans">請選擇訂閱源網址：</p>
+                  <p className="text-xs text-neutral-300 mb-2 font-sans">請選擇訂閱源網址：</p>
                   <div className="flex flex-col gap-1.5 font-sans">
                     {discoveredFeeds.map((f: any) => (
                       <button
@@ -1143,7 +1156,7 @@ function AddSourceForm({ onSubmit, onCancelEdit, editingSource, isLoading, error
           <div className="flex flex-col gap-6">
             {/* Section 1: 基礎來源 */}
             <div>
-              <h3 className="text-xs font-semibold op-50 tracking-wider mb-3">基礎來源</h3>
+              <h3 className="text-xs font-semibold text-neutral-300 tracking-wider mb-3">基礎來源</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div>
                   <label htmlFor="source-name" className={labelClass}>名稱</label>
@@ -1173,7 +1186,7 @@ function AddSourceForm({ onSubmit, onCancelEdit, editingSource, isLoading, error
                     <label htmlFor="source-subdomain" className={labelClass}>Subdomain</label>
                     <div className="flex items-center gap-2">
                       <input id="source-subdomain" className={inputClass} placeholder="bbc" value={subdomain} onChange={e => setSubdomain(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))} required />
-                      <span className="text-[10px] op-20 whitespace-nowrap">.buzzing.cc</span>
+                      <span className="text-xs text-neutral-400 whitespace-nowrap">.buzzing.cc</span>
                     </div>
                   </div>
                 ) : (
@@ -1187,7 +1200,7 @@ function AddSourceForm({ onSubmit, onCancelEdit, editingSource, isLoading, error
 
             {/* Section 2: 內容定義 */}
             <div className="border-t border-white/5 pt-5">
-              <h3 className="text-xs font-semibold op-50 tracking-wider mb-3">內容定義</h3>
+              <h3 className="text-xs font-semibold text-neutral-300 tracking-wider mb-3">內容定義</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div>
                   <label htmlFor="source-type" className={labelClass}>內容類型</label>
@@ -1222,7 +1235,7 @@ function AddSourceForm({ onSubmit, onCancelEdit, editingSource, isLoading, error
 
             {/* Section 3: 展示位置 / 分發頁面 */}
             <div className="border-t border-white/5 pt-5">
-              <h3 className="text-xs font-semibold op-50 tracking-wider mb-3">顯示位置 / 分發頁面</h3>
+              <h3 className="text-xs font-semibold text-neutral-300 tracking-wider mb-3">顯示位置 / 分發頁面</h3>
               <div className="flex gap-3 items-center mt-2 flex-wrap">
                 {/* 全部 (Always active) */}
                 <span className="text-xs text-white/50 flex items-center gap-1.5 bg-white/5 px-2.5 py-1 rounded">
@@ -1233,7 +1246,7 @@ function AddSourceForm({ onSubmit, onCancelEdit, editingSource, isLoading, error
                 {type === "" ? (
                   <label className={$(
                     "text-xs flex items-center gap-1.5 border px-2.5 py-1 rounded cursor-pointer transition-all",
-                    isMainstream === 1 ? "bg-white/10 border-white/20 text-white" : "bg-white/[0.01] border-white/5 text-white/40 hover:border-white/15"
+                    isMainstream === 1 ? "bg-white/10 border-white/20 text-white" : "bg-white/[0.01] border-white/5 text-neutral-300 hover:border-white/15"
                   )}>
                     <input
                       type="checkbox"
@@ -1244,8 +1257,8 @@ function AddSourceForm({ onSubmit, onCancelEdit, editingSource, isLoading, error
                     新聞
                   </label>
                 ) : (
-                  <span className="text-xs text-white/20 flex items-center gap-1.5 bg-white/[0.01] border border-white/5 px-2.5 py-1 rounded cursor-not-allowed">
-                    <span className="i-ph:minus text-white/10" /> 新聞
+                  <span className="text-xs text-neutral-400 flex items-center gap-1.5 bg-white/[0.01] border border-white/5 px-2.5 py-1 rounded cursor-not-allowed">
+                    <span className="i-ph:minus text-neutral-500" /> 新聞
                   </span>
                 )}
 
@@ -1255,8 +1268,8 @@ function AddSourceForm({ onSubmit, onCancelEdit, editingSource, isLoading, error
                     <span className="i-ph:check text-green-400" /> 熱榜
                   </span>
                 ) : (
-                  <span className="text-xs text-white/20 flex items-center gap-1.5 bg-white/[0.01] border border-white/5 px-2.5 py-1 rounded cursor-not-allowed">
-                    <span className="i-ph:minus text-white/10" /> 熱榜
+                  <span className="text-xs text-neutral-400 flex items-center gap-1.5 bg-white/[0.01] border border-white/5 px-2.5 py-1 rounded cursor-not-allowed">
+                    <span className="i-ph:minus text-neutral-500" /> 熱榜
                   </span>
                 )}
 
@@ -1266,8 +1279,8 @@ function AddSourceForm({ onSubmit, onCancelEdit, editingSource, isLoading, error
                     <span className="i-ph:check text-green-400" /> 快訊
                   </span>
                 ) : (
-                  <span className="text-xs text-white/20 flex items-center gap-1.5 bg-white/[0.01] border border-white/5 px-2.5 py-1 rounded cursor-not-allowed">
-                    <span className="i-ph:minus text-white/10" /> 快訊
+                  <span className="text-xs text-neutral-400 flex items-center gap-1.5 bg-white/[0.01] border border-white/5 px-2.5 py-1 rounded cursor-not-allowed">
+                    <span className="i-ph:minus text-neutral-500" /> 快訊
                   </span>
                 )}
               </div>
@@ -1362,7 +1375,7 @@ function SourceRow({ source, onToggle, onDelete, onEdit, isUpdating }: {
   source: AdminSource
   onToggle: () => void
   onDelete: () => void
-  onEdit: () => void
+  onEdit: (trigger: HTMLButtonElement) => void
   isUpdating: boolean
 }) {
   const getAvatarUrl = () => {
@@ -1405,23 +1418,23 @@ function SourceRow({ source, onToggle, onDelete, onEdit, isUpdating }: {
       </div>
 
       <div className="col-span-2 flex-1 min-w-0">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="text-sm font-medium op-85 truncate">{source.name}</span>
-          <span className="text-xs text-neutral-400 font-mono">
+          <span className="min-w-0 break-all text-xs text-neutral-400 font-mono">
             {source.provider === "buzzing" ? `${source.subdomain}.buzzing.cc` : (source.provider || "rss")}
           </span>
           {/* Exception-only badges */}
           {!source.is_active && (
-            <span className="text-[9px] px-1.5 py-0.5 rounded bg-white/5 op-50">停用</span>
+            <span className="text-xs px-1.5 py-0.5 rounded bg-white/5 text-neutral-400">停用</span>
           )}
           {source.is_mainstream_media === 1 && (
-            <span className="text-[9px] px-1.5 py-0.5 rounded bg-white/5 op-30">新聞</span>
+            <span className="text-xs px-1.5 py-0.5 rounded bg-white/5 text-neutral-400">新聞</span>
           )}
           {source.priority_weight !== undefined && source.priority_weight !== 0 && (
-            <span className="text-[9px] px-1.5 py-0.5 rounded bg-white/5 op-25 font-mono">{source.priority_weight}</span>
+            <span className="text-xs px-1.5 py-0.5 rounded bg-white/5 text-neutral-400 font-mono">{source.priority_weight}</span>
           )}
         </div>
-        <div className="flex items-center gap-2 mt-0.5">
+        <div className="flex flex-wrap items-center gap-2 mt-0.5">
           <span className="text-xs text-neutral-400 font-mono truncate block max-w-[280px] md:max-w-xs">{source.feed_url || source.id}</span>
           <SourceTagsBadges tags={source.tags} name={source.name} subdomain={source.subdomain} />
         </div>
@@ -1430,7 +1443,7 @@ function SourceRow({ source, onToggle, onDelete, onEdit, isUpdating }: {
       <div className="col-span-2 flex items-center gap-2 shrink-0">
         <button
           type="button"
-          onClick={onEdit}
+          onClick={event => onEdit(event.currentTarget)}
           disabled={isUpdating}
           className="grid h-11 w-11 place-items-center rounded-md text-neutral-300 hover:bg-white/8"
           title="編輯"
@@ -1515,11 +1528,11 @@ function PreviewBucket({ title, ids, metadata }: { title: string, ids: string[],
     <div className="rounded-lg border border-white/5 bg-white/[0.015] overflow-hidden">
       <div className="flex items-center justify-between px-3 py-2.5 border-b border-white/5">
         <span className="text-xs font-medium op-60">{title}</span>
-        <span className="text-[10px] op-20 font-mono">{ids.length}</span>
+        <span className="text-xs text-neutral-400 font-mono">{ids.length}</span>
       </div>
 
       {ids.length === 0 ? (
-        <div className="text-[10px] op-20 text-center py-6">空</div>
+        <div className="text-xs text-neutral-400 text-center py-6">空</div>
       ) : (
         <div className="relative">
           <div className="flex flex-col">
@@ -1532,7 +1545,7 @@ function PreviewBucket({ title, ids, metadata }: { title: string, ids: string[],
                     style={{ backgroundImage: `url(${m?.isDynamic ? `${m.home.replace(/\/$/, '')  }/icon.png` : `/icons/${id.split('-')[0]}.png`})` }}
                   />
                   <span className="truncate flex-1 op-60">{m?.name || id}</span>
-                  {m?.isDynamic && <span className="text-[8px] op-20">dyn</span>}
+                  {m?.isDynamic && <span className="text-xs text-neutral-400">dyn</span>}
                 </div>
               )
             })}
@@ -1544,7 +1557,7 @@ function PreviewBucket({ title, ids, metadata }: { title: string, ids: string[],
               <button
                 type="button"
                 onClick={() => setExpanded(true)}
-                className="w-full py-2 text-center text-[10px] op-20 hover:op-50 transition-opacity duration-300"
+                className="w-full min-h-11 py-2 text-center text-xs text-neutral-400 hover:text-neutral-200 transition-colors duration-300"
               >
                 +{hiddenCount}
               </button>
@@ -1554,7 +1567,7 @@ function PreviewBucket({ title, ids, metadata }: { title: string, ids: string[],
             <button
               type="button"
               onClick={() => setExpanded(false)}
-              className="w-full py-2 text-center text-[10px] op-20 hover:op-50 transition-opacity duration-300"
+              className="w-full min-h-11 py-2 text-center text-xs text-neutral-400 hover:text-neutral-200 transition-colors duration-300"
             >
               收合
             </button>
@@ -1588,7 +1601,7 @@ function SourceTagsBadges({ tags, name, subdomain }: { tags?: string, name: stri
   return (
     <div className="flex items-center gap-1 flex-wrap">
       {dedupTags.map(t => (
-        <span key={t} className="text-[9px] px-1.5 py-0.5 rounded bg-white/5 op-30">{t}</span>
+        <span key={t} className="text-xs px-1.5 py-0.5 rounded bg-white/5 text-neutral-400">{t}</span>
       ))}
     </div>
   )

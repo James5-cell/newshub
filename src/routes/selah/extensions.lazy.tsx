@@ -1,8 +1,8 @@
 import { useTitle } from "react-use"
-import { Link, createFileRoute } from "@tanstack/react-router"
+import { Link, createLazyFileRoute } from "@tanstack/react-router"
 import { SELAH_CWS_URLS } from "../../utils/selah-cws"
 
-export const Route = createFileRoute("/selah/extensions")({
+export const Route = createLazyFileRoute("/selah/extensions")({
   component: SelahExtensionsPage,
 })
 

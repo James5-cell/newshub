@@ -101,15 +101,34 @@ header:has(#dropdown-menu) {
 }
 
 #dropdown-menu {
+  inline-size: min(14rem, calc(100vw - 40px));
   max-height: calc(100vh - 5rem);
   max-height: calc(100dvh - 5rem - env(safe-area-inset-bottom, 0px));
+  overflow-wrap: anywhere;
 }
 
-#dropdown-menu li {
+#dropdown-menu :is(a, button) {
+  min-height: 44px;
+  outline-offset: -2px;
+}
+
+#dropdown-menu li > :is(a, button) {
   --at-apply: rounded-md flex items-center px-2.5 py-2 gap-2.5 text-sm text-white/75 cursor-pointer transition-all duration-150;
 }
-#dropdown-menu li:hover {
+
+#dropdown-menu li > :is(a, button):hover {
   --at-apply: bg-white/[0.06] text-white/95;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #dropdown-menu {
+    animation: dropdown-in 150ms ease-out;
+  }
+}
+
+@keyframes dropdown-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -128,6 +147,10 @@ header:has(#dropdown-menu) {
 
 .reader-feed {
   overflow-anchor: none;
+}
+
+.news-source-rail .reader-feed {
+  overscroll-behavior-y: contain;
 }
 
 .deferred-source-card {
@@ -171,7 +194,7 @@ header:has(#dropdown-menu) {
   margin-inline-start: auto;
 }
 
-@media (max-width: 767px) {
+@media (width < 768px) {
   .reader-layout > header {
     padding-inline: clamp(8px, 4vw, 20px);
   }
@@ -189,22 +212,32 @@ header:has(#dropdown-menu) {
     gap: 8px;
   }
 
+  .column-navigation {
+    --column-control-size: max(44px, 2.75rem);
+  }
+
   .column-navigation nav {
     gap: 4px;
-    padding-inline: 4px;
+    padding: 0 4px;
+    /* Keep the outline inside the touch-target height. */
+    border-width: 0;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 8%);
   }
 
   .column-navigation nav a {
-    padding: 4px 6px;
-    min-height: max(44px, 1.6em);
-    min-width: 44px;
+    display: inline-flex;
+    align-items: center;
     justify-content: center;
+    min-height: var(--column-control-size);
+    min-width: 44px;
+    padding: 4px 6px;
   }
 
   .column-navigation > div > button {
     padding-inline: 8px;
-    min-width: 44px;
-    height: clamp(44px, 2.75rem, 54px);
+    min-width: var(--column-control-size);
+    height: var(--column-control-size);
+    box-shadow: none;
   }
 
   .reader-layout > header .w-11,
@@ -218,16 +251,20 @@ header:has(#dropdown-menu) {
   }
 }
 
-.column-navigation nav {
-  padding-block: 0;
+@media (width < 640px) {
+  .column-navigation > div > button {
+    width: var(--column-control-size);
+    padding-inline: 0;
+  }
 }
 
-.column-navigation nav a {
-  display: inline-flex;
-  align-items: center;
+@media (orientation: landscape) and (height <= 500px) and (width < 768px) {
+  .reader-layout:has(.source-switcher) {
+    container: compact-reader / inline-size;
+  }
 }
 
-@media (orientation: landscape) and (max-height: 500px) and (max-width: 767px) {
+@container compact-reader (width >= 34rem) {
   .reader-layout:has(.source-switcher) > main {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
@@ -250,8 +287,11 @@ header:has(#dropdown-menu) {
 }
 
 @media (orientation: landscape) and (max-height: 500px) {
-  .reader-layout:has(.news-source-rail) > header,
-  .news-source-rail .source-card-header {
+  .reader-layout:has(.news-source-rail) > header {
     padding-block: 0;
+  }
+
+  .news-source-rail .source-card-header {
+    padding-block: 0.3125rem 0;
   }
 }

@@ -1,7 +1,7 @@
 import { useTitle } from "react-use"
-import { Link, createFileRoute } from "@tanstack/react-router"
+import { Link, createLazyFileRoute } from "@tanstack/react-router"
 
-export const Route = createFileRoute("/selah/")({
+export const Route = createLazyFileRoute("/selah/")({
   component: SelahHubIndex,
 })
 

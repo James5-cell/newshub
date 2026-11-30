@@ -1,6 +1,6 @@
-import { Link, Outlet, createFileRoute, useLocation } from "@tanstack/react-router"
+import { Link, Outlet, createLazyFileRoute, useLocation } from "@tanstack/react-router"
 
-export const Route = createFileRoute("/selah")({
+export const Route = createLazyFileRoute("/selah")({
   component: SelahLayout,
 })
 

@@ -163,15 +163,22 @@ export function Dnd() {
             <span className="shrink-0 text-xs text-neutral-400 tabular-nums">{index + 1} / {allItems.length}</span>
           </div>
           <div className="flex gap-1">
-            {([-1, 1] as const).map(step => (
-              <button key={step} type="button" aria-label={step === -1 ? "上一个来源" : "下一个来源"}
-                disabled={index + step < 0 || index + step >= allItems.length}
-                onClick={() => goTo(index + step)}
-                className="grid h-11 w-11 place-items-center rounded-lg border border-white/12 text-neutral-200 hover:bg-white/5 disabled:opacity-35"
-              >
-                <span className={step === -1 ? "i-ph:caret-left-bold" : "i-ph:caret-right-bold"} aria-hidden="true" />
-              </button>
-            ))}
+            {([-1, 1] as const).map((step) => {
+              const target = index + step
+              const unavailable = target < 0 || target >= allItems.length
+              return (
+                <button key={step} type="button" aria-label={step === -1 ? "上一个来源" : "下一个来源"}
+                  aria-disabled={unavailable}
+                  tabIndex={unavailable ? -1 : undefined}
+                  onClick={() => {
+                    if (!unavailable) goTo(target)
+                  }}
+                  className="grid h-11 w-11 place-items-center rounded-lg border border-white/12 text-neutral-200 hover:bg-white/5 aria-disabled:opacity-35 aria-disabled:cursor-not-allowed"
+                >
+                  <span className={step === -1 ? "i-ph:caret-left-bold" : "i-ph:caret-right-bold"} aria-hidden="true" />
+                </button>
+              )
+            })}
           </div>
         </nav>
       )}

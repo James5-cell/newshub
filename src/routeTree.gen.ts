@@ -11,56 +11,58 @@
 import { createFileRoute } from '@tanstack/react-router'
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as SelahRouteImport } from './routes/selah'
-import { Route as AboutRouteImport } from './routes/about'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as SelahIndexRouteImport } from './routes/selah/index'
 import { Route as SelahSetupRouteImport } from './routes/selah/setup'
-import { Route as SelahGuideRouteImport } from './routes/selah/guide'
-import { Route as SelahExtensionsRouteImport } from './routes/selah/extensions'
 import { Route as CColumnRouteImport } from './routes/c.$column'
 
+const SelahLazyRouteImport = createFileRoute('/selah')()
 const AdminLazyRouteImport = createFileRoute('/admin')()
+const AboutLazyRouteImport = createFileRoute('/about')()
+const SelahIndexLazyRouteImport = createFileRoute('/selah/')()
+const SelahGuideLazyRouteImport = createFileRoute('/selah/guide')()
+const SelahExtensionsLazyRouteImport = createFileRoute('/selah/extensions')()
 
+const SelahLazyRoute = SelahLazyRouteImport.update({
+  id: '/selah',
+  path: '/selah',
+  getParentRoute: () => rootRouteImport,
+} as any).lazy(() => import('./routes/selah.lazy').then((d) => d.Route))
 const AdminLazyRoute = AdminLazyRouteImport.update({
   id: '/admin',
   path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any).lazy(() => import('./routes/admin.lazy').then((d) => d.Route))
-const SelahRoute = SelahRouteImport.update({
-  id: '/selah',
-  path: '/selah',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AboutRoute = AboutRouteImport.update({
+const AboutLazyRoute = AboutLazyRouteImport.update({
   id: '/about',
   path: '/about',
   getParentRoute: () => rootRouteImport,
-} as any)
+} as any).lazy(() => import('./routes/about.lazy').then((d) => d.Route))
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SelahIndexRoute = SelahIndexRouteImport.update({
+const SelahIndexLazyRoute = SelahIndexLazyRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => SelahRoute,
-} as any)
+  getParentRoute: () => SelahLazyRoute,
+} as any).lazy(() => import('./routes/selah/index.lazy').then((d) => d.Route))
+const SelahGuideLazyRoute = SelahGuideLazyRouteImport.update({
+  id: '/guide',
+  path: '/guide',
+  getParentRoute: () => SelahLazyRoute,
+} as any).lazy(() => import('./routes/selah/guide.lazy').then((d) => d.Route))
+const SelahExtensionsLazyRoute = SelahExtensionsLazyRouteImport.update({
+  id: '/extensions',
+  path: '/extensions',
+  getParentRoute: () => SelahLazyRoute,
+} as any).lazy(() =>
+  import('./routes/selah/extensions.lazy').then((d) => d.Route),
+)
 const SelahSetupRoute = SelahSetupRouteImport.update({
   id: '/setup',
   path: '/setup',
-  getParentRoute: () => SelahRoute,
-} as any)
-const SelahGuideRoute = SelahGuideRouteImport.update({
-  id: '/guide',
-  path: '/guide',
-  getParentRoute: () => SelahRoute,
-} as any)
-const SelahExtensionsRoute = SelahExtensionsRouteImport.update({
-  id: '/extensions',
-  path: '/extensions',
-  getParentRoute: () => SelahRoute,
+  getParentRoute: () => SelahLazyRoute,
 } as any)
 const CColumnRoute = CColumnRouteImport.update({
   id: '/c/$column',
@@ -70,48 +72,48 @@ const CColumnRoute = CColumnRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/about': typeof AboutRoute
-  '/selah': typeof SelahRouteWithChildren
+  '/about': typeof AboutLazyRoute
   '/admin': typeof AdminLazyRoute
+  '/selah': typeof SelahLazyRouteWithChildren
   '/c/$column': typeof CColumnRoute
-  '/selah/extensions': typeof SelahExtensionsRoute
-  '/selah/guide': typeof SelahGuideRoute
   '/selah/setup': typeof SelahSetupRoute
-  '/selah/': typeof SelahIndexRoute
+  '/selah/extensions': typeof SelahExtensionsLazyRoute
+  '/selah/guide': typeof SelahGuideLazyRoute
+  '/selah/': typeof SelahIndexLazyRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/about': typeof AboutRoute
+  '/about': typeof AboutLazyRoute
   '/admin': typeof AdminLazyRoute
   '/c/$column': typeof CColumnRoute
-  '/selah/extensions': typeof SelahExtensionsRoute
-  '/selah/guide': typeof SelahGuideRoute
   '/selah/setup': typeof SelahSetupRoute
-  '/selah': typeof SelahIndexRoute
+  '/selah/extensions': typeof SelahExtensionsLazyRoute
+  '/selah/guide': typeof SelahGuideLazyRoute
+  '/selah': typeof SelahIndexLazyRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/about': typeof AboutRoute
-  '/selah': typeof SelahRouteWithChildren
+  '/about': typeof AboutLazyRoute
   '/admin': typeof AdminLazyRoute
+  '/selah': typeof SelahLazyRouteWithChildren
   '/c/$column': typeof CColumnRoute
-  '/selah/extensions': typeof SelahExtensionsRoute
-  '/selah/guide': typeof SelahGuideRoute
   '/selah/setup': typeof SelahSetupRoute
-  '/selah/': typeof SelahIndexRoute
+  '/selah/extensions': typeof SelahExtensionsLazyRoute
+  '/selah/guide': typeof SelahGuideLazyRoute
+  '/selah/': typeof SelahIndexLazyRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/about'
-    | '/selah'
     | '/admin'
+    | '/selah'
     | '/c/$column'
+    | '/selah/setup'
     | '/selah/extensions'
     | '/selah/guide'
-    | '/selah/setup'
     | '/selah/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -119,33 +121,40 @@ export interface FileRouteTypes {
     | '/about'
     | '/admin'
     | '/c/$column'
+    | '/selah/setup'
     | '/selah/extensions'
     | '/selah/guide'
-    | '/selah/setup'
     | '/selah'
   id:
     | '__root__'
     | '/'
     | '/about'
-    | '/selah'
     | '/admin'
+    | '/selah'
     | '/c/$column'
+    | '/selah/setup'
     | '/selah/extensions'
     | '/selah/guide'
-    | '/selah/setup'
     | '/selah/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  AboutRoute: typeof AboutRoute
-  SelahRoute: typeof SelahRouteWithChildren
+  AboutLazyRoute: typeof AboutLazyRoute
   AdminLazyRoute: typeof AdminLazyRoute
+  SelahLazyRoute: typeof SelahLazyRouteWithChildren
   CColumnRoute: typeof CColumnRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/selah': {
+      id: '/selah'
+      path: '/selah'
+      fullPath: '/selah'
+      preLoaderRoute: typeof SelahLazyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin': {
       id: '/admin'
       path: '/admin'
@@ -153,18 +162,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminLazyRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/selah': {
-      id: '/selah'
-      path: '/selah'
-      fullPath: '/selah'
-      preLoaderRoute: typeof SelahRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/about': {
       id: '/about'
       path: '/about'
       fullPath: '/about'
-      preLoaderRoute: typeof AboutRouteImport
+      preLoaderRoute: typeof AboutLazyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/': {
@@ -178,29 +180,29 @@ declare module '@tanstack/react-router' {
       id: '/selah/'
       path: '/'
       fullPath: '/selah/'
-      preLoaderRoute: typeof SelahIndexRouteImport
-      parentRoute: typeof SelahRoute
+      preLoaderRoute: typeof SelahIndexLazyRouteImport
+      parentRoute: typeof SelahLazyRoute
+    }
+    '/selah/guide': {
+      id: '/selah/guide'
+      path: '/guide'
+      fullPath: '/selah/guide'
+      preLoaderRoute: typeof SelahGuideLazyRouteImport
+      parentRoute: typeof SelahLazyRoute
+    }
+    '/selah/extensions': {
+      id: '/selah/extensions'
+      path: '/extensions'
+      fullPath: '/selah/extensions'
+      preLoaderRoute: typeof SelahExtensionsLazyRouteImport
+      parentRoute: typeof SelahLazyRoute
     }
     '/selah/setup': {
       id: '/selah/setup'
       path: '/setup'
       fullPath: '/selah/setup'
       preLoaderRoute: typeof SelahSetupRouteImport
-      parentRoute: typeof SelahRoute
-    }
-    '/selah/guide': {
-      id: '/selah/guide'
-      path: '/guide'
-      fullPath: '/selah/guide'
-      preLoaderRoute: typeof SelahGuideRouteImport
-      parentRoute: typeof SelahRoute
-    }
-    '/selah/extensions': {
-      id: '/selah/extensions'
-      path: '/extensions'
-      fullPath: '/selah/extensions'
-      preLoaderRoute: typeof SelahExtensionsRouteImport
-      parentRoute: typeof SelahRoute
+      parentRoute: typeof SelahLazyRoute
     }
     '/c/$column': {
       id: '/c/$column'
@@ -212,27 +214,29 @@ declare module '@tanstack/react-router' {
   }
 }
 
-interface SelahRouteChildren {
-  SelahExtensionsRoute: typeof SelahExtensionsRoute
-  SelahGuideRoute: typeof SelahGuideRoute
+interface SelahLazyRouteChildren {
   SelahSetupRoute: typeof SelahSetupRoute
-  SelahIndexRoute: typeof SelahIndexRoute
+  SelahExtensionsLazyRoute: typeof SelahExtensionsLazyRoute
+  SelahGuideLazyRoute: typeof SelahGuideLazyRoute
+  SelahIndexLazyRoute: typeof SelahIndexLazyRoute
 }
 
-const SelahRouteChildren: SelahRouteChildren = {
-  SelahExtensionsRoute: SelahExtensionsRoute,
-  SelahGuideRoute: SelahGuideRoute,
+const SelahLazyRouteChildren: SelahLazyRouteChildren = {
   SelahSetupRoute: SelahSetupRoute,
-  SelahIndexRoute: SelahIndexRoute,
+  SelahExtensionsLazyRoute: SelahExtensionsLazyRoute,
+  SelahGuideLazyRoute: SelahGuideLazyRoute,
+  SelahIndexLazyRoute: SelahIndexLazyRoute,
 }
 
-const SelahRouteWithChildren = SelahRoute._addFileChildren(SelahRouteChildren)
+const SelahLazyRouteWithChildren = SelahLazyRoute._addFileChildren(
+  SelahLazyRouteChildren,
+)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  AboutRoute: AboutRoute,
-  SelahRoute: SelahRouteWithChildren,
+  AboutLazyRoute: AboutLazyRoute,
   AdminLazyRoute: AdminLazyRoute,
+  SelahLazyRoute: SelahLazyRouteWithChildren,
   CColumnRoute: CColumnRoute,
 }
 export const routeTree = rootRouteImport

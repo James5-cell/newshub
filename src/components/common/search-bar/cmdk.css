@@ -61,6 +61,17 @@
     height: 25rem;
 }
 
+.search-results {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
+.search-status:not(:empty) {
+    padding: 0.75rem 1rem 0.25rem;
+}
+
 .search-preview {
     display: none;
 }

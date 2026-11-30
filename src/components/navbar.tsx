@@ -73,15 +73,16 @@ export function NavBar() {
         aria-label="刷新当前板块"
         aria-busy={isRefreshing}
         className={$(
-          "h-11 min-w-11 px-3 rounded-xl transition-colors duration-200 flex items-center gap-1.5 text-xs font-medium border",
+          "h-11 min-w-11 px-3 rounded-xl transition-colors duration-200 flex shrink-0 items-center justify-center gap-1.5 text-xs font-medium border",
           (emptyFocus || limitReached)
             ? "bg-white/[0.02] border-white/[0.04] text-white/20 cursor-not-allowed"
             : "bg-white/[0.04] border-white/[0.08] text-white/60 hover:text-white hover:bg-white/[0.08] hover:border-white/15 active:scale-95 cursor-pointer shadow-sm",
         )}
       >
         <span
+          aria-hidden="true"
           className={$(
-            "i-ph:arrow-counter-clockwise-duotone text-base",
+            "i-ph:arrow-counter-clockwise-duotone text-lg md:text-base",
             isRefreshing && "animate-spin text-red-400",
           )}
         />

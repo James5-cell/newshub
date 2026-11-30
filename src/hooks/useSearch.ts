@@ -9,6 +9,7 @@ declare module "@tanstack/react-router" {
 }
 
 const sessionKey = "newshub-search-session"
+export const searchDraftKey = "newshub-search-draft"
 const searchSessionId = safeSessionStorage.getItem(sessionKey) ?? Math.random().toString(36).slice(2)
 safeSessionStorage.setItem(sessionKey, searchSessionId)
 

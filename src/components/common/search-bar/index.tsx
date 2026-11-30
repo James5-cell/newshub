@@ -2,11 +2,11 @@ import { safeSessionStorage } from "@shared/storage"
 import * as Dialog from "@radix-ui/react-dialog"
 import { Command } from "cmdk"
 import type { SourceID } from "@shared/types"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { useRouter } from "@tanstack/react-router"
 import pinyin from "@shared/pinyin.json"
 import { CardWrapper } from "~/components/column/card"
+import { searchDraftKey } from "~/hooks/useSearch"
 
 import "./cmdk.css"
 
@@ -57,29 +57,21 @@ const getIconStyle = (id: string, metadata: any) => {
   return { backgroundImage: `url(${url})` }
 }
 
+function keepNativeActivation(event: KeyboardEvent<HTMLElement>) {
+  // cmdk reserves Enter for selecting a result, including when focus is on a sibling control.
+  if (event.key === "Enter") event.stopPropagation()
+}
+
 export function SearchBar() {
   const { opened, toggle } = useSearchBar()
-  const { history } = useRouter()
   const { data: catData, isError: directoryError, isLoading: directoryLoading, refetch: reloadDirectory } = useSourceCategories()
 
-  const [query, setQuery] = useState(() => opened ? safeSessionStorage.getItem("newshub-search-draft") ?? "" : "")
+  const [query, setQuery] = useState(() => opened ? safeSessionStorage.getItem(searchDraftKey) ?? "" : "")
   useEffect(() => {
-    if (opened) safeSessionStorage.setItem("newshub-search-draft", query)
-    else safeSessionStorage.removeItem("newshub-search-draft")
+    if (opened) safeSessionStorage.setItem(searchDraftKey, query)
+    else safeSessionStorage.removeItem(searchDraftKey)
   }, [opened, query])
-  const [debouncedQuery, setDebouncedQuery] = useState("")
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search)
-    const initialQuery = params.get("q")?.trim()
-    if (!initialQuery) return
-    setQuery(initialQuery)
-    setDebouncedQuery(initialQuery)
-    params.delete("q")
-    const search = params.toString()
-    const nextHref = `${window.location.pathname}${search ? `?${search}` : ""}${window.location.hash}`
-    history.replace(nextHref, { ...history.location.state, newsSearchOpen: true })
-  }, [history])
+  const [debouncedQuery, setDebouncedQuery] = useState(query)
 
   useEffect(() => {
     const handler = setTimeout(() => {
@@ -148,19 +140,6 @@ export function SearchBar() {
   const returnFocus = useRef<HTMLElement | null>(null)
   const [preferredValue, setPreferredValue] = useState("")
 
-  useEffect(() => {
-    const keydown = (e: KeyboardEvent) => {
-      if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
-        e.preventDefault()
-        toggle()
-      }
-    }
-    document.addEventListener("keydown", keydown)
-    return () => {
-      document.removeEventListener("keydown", keydown)
-    }
-  }, [toggle])
-
   const hasSearchQuery = query.trim().length > 0
   const searching = hasSearchQuery && (query !== debouncedQuery || isFetching)
   const options = useMemo(() => {
@@ -177,6 +156,15 @@ export function SearchBar() {
   }, [hasSearchQuery, searching, isError, searchResults, sourceItems])
   const value = options.has(preferredValue) ? preferredValue : options.keys().next().value ?? ""
   const previewId = options.get(value)
+  const searchFailed = hasSearchQuery && !searching && isError
+  const directoryUnavailable = !hasSearchQuery && !sourceItems.length
+  let status = ""
+  if (searching) status = "正在搜索…"
+  else if (searchFailed) status = "搜索暂时不可用。"
+  else if (hasSearchQuery && searchResults && !options.size) status = "没有找到结果，试试其他关键词。"
+  else if (directoryUnavailable) {
+    status = directoryLoading ? "正在加载来源清单…" : directoryError ? "来源清单暂时无法加载，仍可输入关键词搜索新闻。" : "暂无可浏览的来源，可输入关键词搜索新闻。"
+  }
 
   return (
     <Dialog.Root open={opened} onOpenChange={toggle}>
@@ -207,80 +195,65 @@ export function SearchBar() {
                 value={query}
                 onValueChange={setQuery}
               />
-              <button type="button" onClick={() => toggle(false)} aria-label="关闭搜索" className="w-11 h-11 shrink-0 flex items-center justify-center rounded-lg text-neutral-400 hover:text-white hover:bg-white/5">
+              <button type="button" onClick={() => toggle(false)} onKeyDown={keepNativeActivation} aria-label="关闭搜索" className="w-11 h-11 shrink-0 flex items-center justify-center rounded-lg text-neutral-400 hover:text-white hover:bg-white/5">
                 <span className="i-ph:x text-lg" aria-hidden="true" />
               </button>
             </div>
             <p className="px-4 pt-3 text-xs text-neutral-400">选择来源可关注或取消关注；选择新闻可打开原文。</p>
             <div className="search-panes">
-              <Command.List>
-                {searching ? (
-                  <p className="px-1 py-4 text-sm text-neutral-400" role="status">正在搜索…</p>
-                ) : hasSearchQuery && isError ? (
-                  <div className="px-1 py-3 text-sm text-neutral-400">
-                    <p role="status">搜索暂时不可用。</p>
-                    <button type="button" className="min-h-11 text-red-300 underline" onClick={() => {
-                      inputRef.current?.focus()
-                      void refetch()
-                    }}>重新搜索</button>
-                  </div>
-                ) : hasSearchQuery && searchResults ? (
-                  <>
-                    {searchResults.sources.length > 0 && (
-                      <Command.Group heading="来源">
-                        {searchResults.sources.map(src => (
-                          <SourceItem
-                            key={src.id}
-                            item={{
-                              id: src.id,
-                              name: src.name,
-                              title: src.title,
-                              column: src.column,
-                              pinyin: ""
-                            }}
-                            metadata={catData?.metadata}
-                          />
-                        ))}
-                      </Command.Group>
-                    )}
-                    {searchResults.items.length > 0 && (
-                      <Command.Group heading="相关新闻">
-                        {searchResults.items.map(item => (
-                          <NewsItemRow
-                            key={articleValue(item)}
-                            item={item}
-                            metadata={catData?.metadata}
-                          />
-                        ))}
-                      </Command.Group>
-                    )}
-                    {searchResults.sources.length === 0 && searchResults.items.length === 0 && !isFetching && (
-                      <p className="px-1 py-4 text-sm text-neutral-400" role="status">没有找到结果，试试其他关键词。</p>
-                    )}
-                  </>
-                ) : !sourceItems.length ? (
-                  <div className="px-1 py-3 text-sm text-neutral-400">
-                    <p role="status">
-                      {directoryLoading ? "正在加载来源清单…" : directoryError ? "来源清单暂时无法加载，仍可输入关键词搜索新闻。" : "暂无可浏览的来源，可输入关键词搜索新闻。"}
-                    </p>
-                    {directoryError && (
-                      <button type="button" className="min-h-11 text-red-300 underline" onClick={() => {
-                        inputRef.current?.focus()
-                        void reloadDirectory()
-                      }}>重试来源清单</button>
-                    )}
-                  </div>
-                ) : (
-                  sourceItems.map(({ column, sources }) => (
+              <div className="search-results">
+                <p className="search-status text-sm text-neutral-400" role="status">{status}</p>
+                {(searchFailed || (directoryUnavailable && directoryError)) && (
+                  <button type="button" className="self-start min-h-11 mx-4 text-sm text-red-300 underline" onKeyDown={keepNativeActivation} onClick={() => {
+                    inputRef.current?.focus()
+                    if (searchFailed) void refetch()
+                    else void reloadDirectory()
+                  }}>
+                    {searchFailed ? "重新搜索" : "重试来源清单"}
+                  </button>
+                )}
+                <Command.List label="搜索结果" hidden={!options.size}>
+                  {hasSearchQuery && searchResults && options.size > 0 ? (
+                    <>
+                      {searchResults.sources.length > 0 && (
+                        <Command.Group heading="来源">
+                          {searchResults.sources.map(src => (
+                            <SourceItem
+                              key={src.id}
+                              item={{
+                                id: src.id,
+                                name: src.name,
+                                title: src.title,
+                                column: src.column,
+                                pinyin: ""
+                              }}
+                              metadata={catData?.metadata}
+                            />
+                          ))}
+                        </Command.Group>
+                      )}
+                      {searchResults.items.length > 0 && (
+                        <Command.Group heading="相关新闻">
+                          {searchResults.items.map(item => (
+                            <NewsItemRow
+                              key={articleValue(item)}
+                              item={item}
+                              metadata={catData?.metadata}
+                            />
+                          ))}
+                        </Command.Group>
+                      )}
+                    </>
+                  ) : !hasSearchQuery && sourceItems.map(({ column, sources }) => (
                     <Command.Group heading={column} key={column}>
                       {sources.map(item => (
                         <SourceItem item={item} key={item.id} metadata={catData?.metadata} />
                       ))}
                     </Command.Group>
-                  ))
-                )}
-              </Command.List>
-              <div className="search-preview">
+                  ))}
+                </Command.List>
+              </div>
+              <div className="search-preview" onKeyDown={keepNativeActivation}>
                 {previewId && <CardWrapper id={previewId} />}
               </div>
             </div>
@@ -310,7 +283,7 @@ function SourceItem({ item, metadata }: {
           style={getIconStyle(item.id, metadata)}
         />
         <span>{item.name}</span>
-        <span className="text-xs text-neutral-400/80 self-end mb-3px">{item.title}</span>
+        <span className="text-xs text-neutral-300 self-end mb-3px">{item.title}</span>
       </span>
       <span className="flex items-center gap-1 text-xs text-neutral-400">
         <span className={$(isFocused ? "i-ph-star-fill text-amber-400" : "i-ph-star-duotone")} aria-hidden="true" />

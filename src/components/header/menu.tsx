@@ -1,5 +1,4 @@
 import { safeStorage } from "@shared/storage"
-import { motion } from "framer-motion"
 import { Link, useLocation } from "@tanstack/react-router"
 import { useQuery } from "@tanstack/react-query"
 import { useMascotVisibility } from "~/hooks/useMascotVisibility"
@@ -54,18 +53,15 @@ export function Menu() {
         }
       </button>
       {shown && (
-        <div className="absolute right-0 z-99 bg-transparent pt-3 top-4">
-          <motion.div
+        <div className="absolute right-0 top-full z-99 pt-1">
+          <div
             id="dropdown-menu"
             className={$([
-              "w-56 rounded-lg overflow-x-hidden overflow-y-auto overscroll-contain",
+              "rounded-lg overflow-x-hidden overflow-y-auto overscroll-contain",
               "bg-[#1A1A1A]",
               "border border-white/[0.08]",
               "shadow-2xl shadow-black/80",
             ])}
-            initial={{ opacity: 0, scale: 0.95, y: -4 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            transition={{ duration: 0.15, ease: "easeOut" }}
           >
             {/* Section: Account */}
             <ul className="p-1.5 list-none m-0">
@@ -160,11 +156,11 @@ export function Menu() {
                 className="flex items-center justify-between px-3 py-2 text-sm text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 rounded-md transition-all cursor-pointer font-medium"
                 onClick={() => show(false)}
               >
-                <div className="flex items-center gap-2">
+                <div className="flex min-w-0 items-center gap-2">
                   <span className="i-ph:circles-three-plus-duotone text-base text-red-400" />
                   <span>Selah System</span>
                 </div>
-                <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-red-500/20 text-red-300">
+                <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.2 rounded bg-red-500/20 text-red-300">
                   套件
                 </span>
               </Link>
@@ -207,7 +203,7 @@ export function Menu() {
                 postsoma-2050
               </a>
             </div>
-          </motion.div>
+          </div>
         </div>
       )}
     </span>
