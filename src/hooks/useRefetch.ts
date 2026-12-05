@@ -58,6 +58,35 @@ export function useRefetch() {
   return { refresh, isRefreshing: state.pending, limitReached, resetAt }
 }
 
+export function formatRefreshTooltip(limitReached: boolean, resetAt: number, defaultTooltip: string): string {
+  return limitReached
+    ? `刷新次数已达上限，${Math.max(1, Math.ceil((resetAt - Date.now()) / 1000))}秒后重试`
+    : defaultTooltip
+}
+
+export function useRefreshToastAction(defaultTooltip: string) {
+  const toaster = useToast()
+  const { refresh, isRefreshing, limitReached, resetAt } = useRefetch()
+
+  const runRefresh = useCallback(async (...sources: SourceID[]) => {
+    if (isRefreshing) return
+    try {
+      const result = await refresh(...sources)
+      toaster(refreshMessage(result), { type: result.summary.failed ? "warning" : "success" })
+    } catch (error: any) {
+      toaster(error.message || "刷新失败", { type: "error" })
+    }
+  }, [isRefreshing, refresh, toaster])
+
+  return {
+    runRefresh,
+    isRefreshing,
+    limitReached,
+    resetAt,
+    refreshTooltip: formatRefreshTooltip(limitReached, resetAt, defaultTooltip),
+  }
+}
+
 export function refreshMessage(result: RefreshResponse) {
   const { refreshed, failed, deferred } = result.summary
   const message = refreshed

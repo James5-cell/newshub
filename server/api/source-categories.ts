@@ -1,56 +1,74 @@
+import { defineEventHandler, setHeader } from "h3"
 import { sources } from "@shared/sources"
 import { typeSafeObjectEntries } from "@shared/type.util"
+import type { CustomSource, SourceOverride } from "#/database/source-config"
 
-export default defineEventHandler(async (event) => {
-  // 1. Get custom sources table
-  const customSources: any[] = []
+interface BucketItem {
+  id: string
+  weight: number
+  name: string
+}
+
+interface CategoryBuckets {
+  more: BucketItem[]
+  news: BucketItem[]
+  hottest: BucketItem[]
+  realtime: BucketItem[]
+}
+
+async function loadCategoryDbData() {
+  let customSources: CustomSource[] = []
+  let overrides: SourceOverride[] = []
+
   try {
     const { getCustomSourceTable } = await import("#/database/source-config")
     const customTable = await getCustomSourceTable()
-    if (customTable) {
-      const allActive = await customTable.getActive()
-      customSources.push(...allActive)
-    }
+    if (customTable) customSources = await customTable.getActive()
   } catch {
     // optional database
   }
 
-  // 2. Get static source overrides
-  let overrides: any[] = []
   try {
     const { getOverrideTable } = await import("#/database/source-config")
     const overrideTable = await getOverrideTable()
-    if (overrideTable) {
-      overrides = await overrideTable.getAll()
-    }
+    if (overrideTable) overrides = await overrideTable.getAll()
   } catch {
     // optional
   }
-  const overrideMap = new Map<string, any>()
+
+  const overrideMap = new Map<string, SourceOverride>()
   overrides.forEach(o => overrideMap.set(o.source_id, o))
+  return { customSources, overrideMap }
+}
 
-  // Sorting buckets structure
-  interface BucketItem { id: string, weight: number, name: string }
-  const bucketMore: BucketItem[] = []
-  const bucketNews: BucketItem[] = []
-  const bucketHottest: BucketItem[] = []
-  const bucketRealtime: BucketItem[] = []
+function assignSourceToBucket(
+  buckets: CategoryBuckets,
+  item: BucketItem,
+  type: string | undefined,
+  isNews: boolean,
+) {
+  if (type === "hottest") {
+    buckets.hottest.push(item)
+  } else if (type === "realtime") {
+    buckets.realtime.push(item)
+  } else if (isNews) {
+    buckets.news.push(item)
+  }
+}
 
-  // Metadata payload
-  const meta: Record<string, any> = {}
-
-  // Process static sources
+function addStaticSourcesToBuckets(
+  buckets: CategoryBuckets,
+  meta: Record<string, any>,
+  overrideMap: Map<string, SourceOverride>,
+) {
   typeSafeObjectEntries(sources).forEach(([idStr, s]) => {
     const id = idStr as string
     const ov = overrideMap.get(id)
     if (ov?.is_hidden === 1 || ov?.is_deleted === 1) return
 
-    const weight = ov?.priority_weight ?? 0
-    const bItem = { id, weight, name: s.name }
+    const item: BucketItem = { id, weight: ov?.priority_weight ?? 0, name: s.name }
+    if (!s.redirect) buckets.more.push(item)
 
-    if (!s.redirect) bucketMore.push(bItem)
-
-    // Build metadata mapping
     meta[id] = {
       id,
       name: s.name,
@@ -59,32 +77,27 @@ export default defineEventHandler(async (event) => {
       title: ov?.badge_label || s.title,
       type: s.type,
       column_id: s.column,
-      isDynamic: false
+      isDynamic: false,
     }
 
     // Keep alias metadata for saved layouts, but do not show duplicate cards.
     if (s.redirect) return
 
-    // Categorization Logic for Static Sources
-    if (s.type === "hottest") {
-      bucketHottest.push(bItem)
-    } else if (s.type === "realtime") {
-      bucketRealtime.push(bItem)
-    } else {
-      let isNews = ['world', 'china', 'tech', 'finance'].includes(s.column || 'world')
-      if (ov && ov.is_mainstream_media !== undefined && ov.is_mainstream_media !== -1) {
-        isNews = ov.is_mainstream_media === 1
-      }
-      if (isNews) bucketNews.push(bItem)
-    }
+    const defaultIsNews = ["world", "china", "tech", "finance"].includes(s.column || "world")
+    const hasMainstreamOverride = ov && ov.is_mainstream_media !== undefined && ov.is_mainstream_media !== -1
+    const isNews = hasMainstreamOverride ? ov.is_mainstream_media === 1 : defaultIsNews
+    assignSourceToBucket(buckets, item, s.type, isNews)
   })
+}
 
-  // Process dynamic sources
-  customSources.forEach(s => {
-    const weight = s.priority_weight ?? 0
-    const bItem = { id: s.id, weight, name: s.name }
-
-    bucketMore.push(bItem)
+function addCustomSourcesToBuckets(
+  buckets: CategoryBuckets,
+  meta: Record<string, any>,
+  customSources: CustomSource[],
+) {
+  customSources.forEach((s) => {
+    const item: BucketItem = { id: s.id, weight: s.priority_weight ?? 0, name: s.name }
+    buckets.more.push(item)
 
     meta[s.id] = {
       id: s.id,
@@ -96,38 +109,40 @@ export default defineEventHandler(async (event) => {
       column_id: s.column_id,
       subdomain: s.subdomain,
       provider: s.provider || "buzzing",
-      isDynamic: true
+      isDynamic: true,
     }
 
-    // Categorization Logic for Dynamic Sources
-    if (s.type === "hottest") {
-      bucketHottest.push(bItem)
-    } else if (s.type === "realtime") {
-      bucketRealtime.push(bItem)
-    } else {
-      if (s.is_mainstream_media === 1) {
-        bucketNews.push(bItem)
-      }
-    }
+    assignSourceToBucket(buckets, item, s.type, s.is_mainstream_media === 1)
   })
+}
 
-  // Sort helper: Priority Weight DESC -> Name ASC -> ID ASC
-  function sortBucket(bucket: BucketItem[]) {
-    return bucket.sort((a, b) => {
+function sortBucket(bucket: BucketItem[]) {
+  return bucket
+    .sort((a, b) => {
       if (b.weight !== a.weight) return b.weight - a.weight
       if (a.name && b.name) {
         const nameCmp = a.name.localeCompare(b.name)
         if (nameCmp !== 0) return nameCmp
       }
       return a.id.localeCompare(b.id)
-    }).map(x => x.id)
-  }
+    })
+    .map(x => x.id)
+}
+
+export default defineEventHandler(async (event) => {
+  const { customSources, overrideMap } = await loadCategoryDbData()
+
+  const buckets: CategoryBuckets = { more: [], news: [], hottest: [], realtime: [] }
+  const meta: Record<string, any> = {}
+
+  addStaticSourcesToBuckets(buckets, meta, overrideMap)
+  addCustomSourcesToBuckets(buckets, meta, customSources)
 
   const categories = {
-    more: sortBucket(bucketMore),
-    news: sortBucket(bucketNews),
-    hottest: sortBucket(bucketHottest),
-    realtime: sortBucket(bucketRealtime)
+    more: sortBucket(buckets.more),
+    news: sortBucket(buckets.news),
+    hottest: sortBucket(buckets.hottest),
+    realtime: sortBucket(buckets.realtime),
   }
 
   // We set cache headers for performance, but no-cache for browser to allow instant updates
@@ -135,6 +150,6 @@ export default defineEventHandler(async (event) => {
 
   return {
     categories,
-    metadata: meta
+    metadata: meta,
   }
 })

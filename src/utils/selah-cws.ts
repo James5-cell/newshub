@@ -11,5 +11,3 @@ export const SELAH_CWS_URLS = {
   listen: "https://chromewebstore.google.com/detail/lblcfjimgkpmfpfjlekgfdmplcicnfal?utm_source=item-share-cb",
   pagefirst: "https://chromewebstore.google.com/detail/pagefirst-ai-assistant/bmodgfkimfbmghjafeefmjapkjmipgmm?authuser=0&hl=en",
 } as const
-
-export type SelahExtensionId = keyof typeof SELAH_CWS_URLS

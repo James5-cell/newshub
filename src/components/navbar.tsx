@@ -1,29 +1,19 @@
 import { metadata } from "@shared/metadata"
 import { Link } from "@tanstack/react-router"
 import { useQueryClient } from "@tanstack/react-query"
-import { refreshMessage, useRefetch } from "~/hooks/useRefetch"
+import { useRefreshToastAction } from "~/hooks/useRefetch"
 import { getMountedSources } from "~/utils/refresh"
 import { currentColumnIDAtom, focusSourcesAtom } from "~/atoms"
 
 export function NavBar() {
   const currentId = useAtomValue(currentColumnIDAtom)
   const emptyFocus = !useAtomValue(focusSourcesAtom).length && currentId === "focus"
-  const toaster = useToast()
   const queryClient = useQueryClient()
-  const { refresh, isRefreshing, limitReached, resetAt } = useRefetch()
-  const refreshTooltip = limitReached
-    ? `刷新次数已达上限，${Math.max(1, Math.ceil((resetAt - Date.now()) / 1000))}秒后重试`
-    : "刷新当前已查看的板块，所有访客共享更新，无需登录"
+  const { runRefresh, isRefreshing, limitReached, refreshTooltip } = useRefreshToastAction(
+    "刷新当前已查看的板块，所有访客共享更新，无需登录",
+  )
 
-  const handleGlobalRefresh = async () => {
-    if (isRefreshing) return
-    try {
-      const result = await refresh(...getMountedSources(queryClient))
-      toaster(refreshMessage(result), { type: result.summary.failed ? "warning" : "success" })
-    } catch (error: any) {
-      toaster(error.message || "刷新失败", { type: "error" })
-    }
-  }
+  const handleGlobalRefresh = () => runRefresh(...getMountedSources(queryClient))
 
   return (
     <div className="flex items-center gap-2">

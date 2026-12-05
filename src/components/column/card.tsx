@@ -7,9 +7,10 @@ import { sources } from "@shared/sources"
 import { AUTO_REFRESH_INTERVAL } from "@shared/refresh-policy"
 import { OverlayScrollbar } from "../common/overlay-scrollbar"
 import { narrowViewportAtom } from "~/atoms"
-import { refreshMessage, useRefetch } from "~/hooks/useRefetch"
+import { useRefreshToastAction } from "~/hooks/useRefetch"
 import { customSourceMapAtom } from "~/hooks/useCustomSources"
 import { useSourceCategories } from "~/hooks/useSourceCategories"
+import { getSourceIconUrl } from "~/utils/source-icon"
 
 export interface ItemsProps extends React.HTMLAttributes<HTMLDivElement> {
   id: SourceID
@@ -62,20 +63,10 @@ export const CardWrapper = forwardRef<HTMLElement, ItemsProps>(({ id, order, isD
 function NewsCard({ id, setHandleRef, order, readerColumn, readerState, waitForBatch }: NewsCardProps) {
   const [ordering, setOrdering] = useState(false)
   const orderButtonRef = useRef<HTMLButtonElement | null>(null)
-  const { refresh, isRefreshing, limitReached, resetAt } = useRefetch()
-  const toaster = useToast()
-  const refreshTooltip = limitReached
-    ? `刷新次数已达上限，${Math.max(1, Math.ceil((resetAt - Date.now()) / 1000))}秒后重试`
-    : "获取共享最新内容，无需登录；未到更新间隔时使用缓存"
-  const handleSingleRefresh = async () => {
-    if (isRefreshing) return
-    try {
-      const result = await refresh(id)
-      toaster(refreshMessage(result), { type: result.summary.failed ? "warning" : "success" })
-    } catch (error: any) {
-      toaster(error.message || "刷新失败", { type: "error" })
-    }
-  }
+  const { runRefresh, isRefreshing, limitReached, refreshTooltip } = useRefreshToastAction(
+    "获取共享最新内容，无需登录；未到更新间隔时使用缓存",
+  )
+  const handleSingleRefresh = () => runRefresh(id)
 
   const { data: catData } = useSourceCategories()
   const meta = catData?.metadata?.[id]
@@ -90,31 +81,11 @@ function NewsCard({ id, setHandleRef, order, readerColumn, readerState, waitForB
   const home = meta?.home || staticSource?.home || customSource?.home
   const sourceType = meta?.type || staticSource?.type || customSource?.type
 
-  const getIconUrl = () => {
-    if (meta) {
-      if (!meta.isDynamic) return `/icons/${(id as string).split("-")[0]}.png`
-      if (meta.provider === "buzzing") return `https://${meta.subdomain}.buzzing.cc/icon.png`
-      if (meta.home) {
-        try {
-          return `https://www.google.com/s2/favicons?domain=${new URL(meta.home).hostname}&sz=64`
-        } catch {}
-      }
-      return ""
-    }
-    if (staticSource) return `/icons/${(id as string).split("-")[0]}.png`
-    if (customSource) {
-      if (customSource.provider === "buzzing") return `https://${customSource.subdomain}.buzzing.cc/icon.png`
-      if (customSource.home) {
-        try {
-          return `https://www.google.com/s2/favicons?domain=${new URL(customSource.home).hostname}&sz=64`
-        } catch {}
-      }
-      return ""
-    }
-    return ""
-  }
-
-  const iconUrl = getIconUrl()
+  const iconUrl = getSourceIconUrl(
+    id,
+    meta,
+    customSource ?? (staticSource ? { isStatic: true } : undefined),
+  )
 
   const { data, isFetching, isError, refetch } = useQuery({
     queryKey: ["source", id],

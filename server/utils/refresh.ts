@@ -6,11 +6,11 @@ import { FAILED_REFRESH_BACKOFF, REFRESH_BATCH_SIZE, REFRESH_LEASE_MS, SOURCE_FE
 import { randomUUID } from "uncrypto"
 import { createRSSGetter } from "./rss-source"
 import { getters } from "#/getters"
-import type { SourceGetter } from "#/types"
+import type { CacheInfo, SourceGetter } from "#/types"
 import { getRefreshControl } from "#/database/refresh-control"
 import { getCacheTable } from "#/database/cache"
 import { getCustomSourceTable, getOverrideTable } from "#/database/source-config"
-import { getSourceStatusTable } from "#/database/status"
+import { type SourceStatus, type SourceStatusTable, getSourceStatusTable } from "#/database/status"
 import { createBuzzingGetter } from "#/sources/buzzing"
 
 export interface RefreshDefinition {
@@ -20,31 +20,139 @@ export interface RefreshDefinition {
   realtime?: boolean
 }
 
+function loadStaticDefinitions(hidden: Set<string>, requested?: Set<string>): RefreshDefinition[] {
+  const definitions: RefreshDefinition[] = []
+  for (const [id, source] of Object.entries(sources)) {
+    if (source.redirect || hidden.has(id) || (requested && !requested.has(id)) || !getters[id as SourceID]) continue
+    definitions.push({
+      id,
+      interval: getRefreshInterval(source.interval, id),
+      realtime: source.type === "realtime",
+      getter: getters[id as SourceID],
+    })
+  }
+  return definitions
+}
+
+async function loadCustomDefinitions(hidden: Set<string>, requested?: Set<string>): Promise<RefreshDefinition[]> {
+  const customTable = await getCustomSourceTable()
+  if (!customTable) throw createError({ statusCode: 503, message: "暂时无法检查自定义来源，请稍后重试" })
+  const definitions: RefreshDefinition[] = []
+  for (const source of await customTable.getActive()) {
+    if (hidden.has(source.id) || (requested && !requested.has(source.id))) continue
+    definitions.push({
+      id: source.id,
+      interval: getRefreshInterval(source.interval_ms),
+      realtime: source.type === "realtime",
+      getter: source.provider === "buzzing" ? createBuzzingGetter(source.subdomain || "") : createRSSGetter(source.feed_url),
+    })
+  }
+  return definitions
+}
+
 export async function getRefreshDefinitions(ids?: string[]): Promise<RefreshDefinition[]> {
   const overrideTable = await getOverrideTable()
   if (!overrideTable) throw createError({ statusCode: 503, message: "暂时无法检查来源配置，请稍后重试" })
   const hidden = new Set(await overrideTable.getHidden())
   const requested = ids && new Set(ids.filter(id => !hidden.has(id)).map(id => sources[id as SourceID]?.redirect ?? id))
-  const definitions: RefreshDefinition[] = []
-  for (const [id, source] of Object.entries(sources)) {
-    if (source.redirect || hidden.has(id) || (requested && !requested.has(id)) || !getters[id as SourceID]) continue
-    definitions.push({ id, interval: getRefreshInterval(source.interval, id), realtime: source.type === "realtime", getter: getters[id as SourceID] })
-  }
+  const definitions = loadStaticDefinitions(hidden, requested)
   // Static-only requests do not need to load or migrate the custom source table.
-  if (!requested || [...requested].some(id => !definitions.some(source => source.id === id) && !sources[id as SourceID])) {
-    const customTable = await getCustomSourceTable()
-    if (!customTable) throw createError({ statusCode: 503, message: "暂时无法检查自定义来源，请稍后重试" })
-    for (const source of await customTable.getActive()) {
-      if (hidden.has(source.id) || (requested && !requested.has(source.id))) continue
-      definitions.push({
-        id: source.id,
-        interval: getRefreshInterval(source.interval_ms),
-        realtime: source.type === "realtime",
-        getter: source.provider === "buzzing" ? createBuzzingGetter(source.subdomain || "") : createRSSGetter(source.feed_url),
-      })
-    }
+  const needsCustom = !requested || [...requested].some(id => !definitions.some(source => source.id === id) && !sources[id as SourceID])
+  if (needsCustom) {
+    definitions.push(...await loadCustomDefinitions(hidden, requested))
   }
   return definitions
+}
+
+function buildCachedResponse(
+  id: string,
+  cache: CacheInfo,
+  status: "cache" | "stale",
+  nextRefreshAt: number,
+): SourceResponse {
+  return {
+    id: id as SourceID,
+    status,
+    items: cache.items,
+    updatedTime: cache.updated,
+    nextRefreshAt,
+  }
+}
+
+function checkFreshCache(
+  id: string,
+  cache: CacheInfo | undefined,
+  interval: number,
+  now: number,
+  force?: boolean,
+): SourceResponse | null {
+  if (!force && cache && now < cache.updated + interval) {
+    return buildCachedResponse(id, cache, "cache", cache.updated + interval)
+  }
+  return null
+}
+
+function checkFailureBackoff(
+  id: string,
+  cache: CacheInfo | undefined,
+  status: SourceStatus | undefined,
+  now: number,
+  force?: boolean,
+): SourceResponse | null {
+  const retryAt = (status?.last_attempt_at ?? 0) + FAILED_REFRESH_BACKOFF
+  if (!force && status?.status === "failed" && now < retryAt) {
+    if (cache) return buildCachedResponse(id, cache, "stale", retryAt)
+    throw createError({ statusCode: 503, message: "此来源暂时不可用，将稍后重试" })
+  }
+  return null
+}
+
+async function fetchSourceWithTimeout(id: string, getter: SourceGetter): Promise<NewsItem[]> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const controller = new AbortController()
+  try {
+    // Finish before the lease expires; late upstream responses cannot write
+    // over a newer refresh after ownership passes to another instance.
+    const rawItems = await Promise.race([
+      getter({ signal: controller.signal }),
+      new Promise<NewsItem[]>((_, reject) => {
+        timer = setTimeout(() => {
+          controller.abort()
+          reject(new Error("Source refresh timed out"))
+        }, SOURCE_FETCH_TIMEOUT)
+      }),
+    ])
+    const seen = new Set<string>()
+    const items = rawItems.filter((item) => {
+      const key = String(item.id ?? item.url ?? "")
+      if (!key || seen.has(key)) return false
+      seen.add(key)
+      return true
+    }).slice(0, 30)
+    if (!items.length) throw new Error(`Scraped data is empty for source ${id}`)
+    return items
+  } finally {
+    clearTimeout(timer)
+    controller.abort()
+  }
+}
+
+async function recordRefreshFailure(
+  statusTable: SourceStatusTable,
+  id: string,
+  previousSuccessAt: number,
+  error: unknown,
+): Promise<number> {
+  const attemptedAt = Date.now()
+  await statusTable.set({
+    id,
+    last_attempt_at: attemptedAt,
+    last_success_at: previousSuccessAt,
+    status: "failed",
+    error_message: error instanceof Error ? error.message : String(error),
+  })
+  logger.error(`Failed to refresh source ${id}:`, error)
+  return attemptedAt
 }
 
 const inflightRefreshes = new Map<string, Promise<SourceResponse>>()
@@ -68,87 +176,37 @@ async function refreshSharedSource(id: string, options: { force?: boolean, defin
   if (!cacheTable) throw createError({ statusCode: 503, message: "共享缓存暂时不可用，请稍后重试" })
   let cache = await cacheTable.get(id)
   const now = Date.now()
-  const cachedResponse = (status: "cache" | "stale", nextRefreshAt: number): SourceResponse => ({
-    id: id as SourceID,
-    status,
-    items: cache!.items,
-    updatedTime: cache!.updated,
-    nextRefreshAt,
-  })
-  if (!options.force && cache && now < cache.updated + definition.interval) {
-    return cachedResponse("cache", cache.updated + definition.interval)
-  }
+  const freshHit = checkFreshCache(id, cache, definition.interval, now, options.force)
+  if (freshHit) return freshHit
 
   const statusTable = await getSourceStatusTable()
   if (!statusTable) throw createError({ statusCode: 503, message: "更新状态暂时不可用，请稍后重试" })
-  const previousStatus = await statusTable.get(id)
-  const retryAt = (previousStatus?.last_attempt_at ?? 0) + FAILED_REFRESH_BACKOFF
-  if (!options.force && previousStatus?.status === "failed" && now < retryAt) {
-    if (cache) return cachedResponse("stale", retryAt)
-    throw createError({ statusCode: 503, message: "此来源暂时不可用，将稍后重试" })
-  }
+  const backoffHit = checkFailureBackoff(id, cache, await statusTable.get(id), now, options.force)
+  if (backoffHit) return backoffHit
 
   const control = await getRefreshControl()
   const token = randomUUID()
   if (!await control.acquire(id, token, now, REFRESH_LEASE_MS)) {
-    if (cache) return cachedResponse("stale", now + REFRESH_LEASE_MS)
+    if (cache) return buildCachedResponse(id, cache, "stale", now + REFRESH_LEASE_MS)
     throw createError({ statusCode: 503, message: "此来源正在更新，请稍后重试" })
   }
   try {
     // Another instance may have finished between our first cache read and lease.
     cache = await cacheTable.get(id)
-    if (!options.force && cache && Date.now() < cache.updated + definition.interval) {
-      return cachedResponse("cache", cache.updated + definition.interval)
-    }
+    const postLeaseHit = checkFreshCache(id, cache, definition.interval, Date.now(), options.force)
+    if (postLeaseHit) return postLeaseHit
     // Recheck failure cooldown after acquiring, for the same race on failures.
     const latestStatus = await statusTable.get(id)
-    const latestRetryAt = (latestStatus?.last_attempt_at ?? 0) + FAILED_REFRESH_BACKOFF
-    if (!options.force && latestStatus?.status === "failed" && Date.now() < latestRetryAt) {
-      if (cache) return cachedResponse("stale", latestRetryAt)
-      throw createError({ statusCode: 503, message: "此来源暂时不可用，将稍后重试" })
-    }
+    const postLeaseBackoff = checkFailureBackoff(id, cache, latestStatus, Date.now(), options.force)
+    if (postLeaseBackoff) return postLeaseBackoff
     try {
-      let timer: ReturnType<typeof setTimeout> | undefined
-      let items: NewsItem[]
-      const controller = new AbortController()
-      try {
-        // Finish before the lease expires; late upstream responses cannot write
-        // over a newer refresh after ownership passes to another instance.
-        items = (await Promise.race([
-          definition.getter({ signal: controller.signal }),
-          new Promise<NewsItem[]>((_, reject) => {
-            timer = setTimeout(() => {
-              controller.abort()
-              reject(new Error("Source refresh timed out"))
-            }, SOURCE_FETCH_TIMEOUT)
-          }),
-        ]))
-        const seen = new Set<string>()
-        items = items.filter((item) => {
-          const key = String(item.id ?? item.url ?? "")
-          if (!key || seen.has(key)) return false
-          seen.add(key)
-          return true
-        }).slice(0, 30)
-      } finally {
-        clearTimeout(timer)
-        controller.abort()
-      }
-      if (!items.length) throw new Error(`Scraped data is empty for source ${id}`)
+      const items = await fetchSourceWithTimeout(id, definition.getter)
       const updatedTime = await cacheTable.set(id, items)
       await statusTable.set({ id, last_attempt_at: updatedTime, last_success_at: updatedTime, status: "success", error_message: "" })
       return { id: id as SourceID, status: "success", items, updatedTime, nextRefreshAt: updatedTime + definition.interval }
     } catch (error) {
-      const attemptedAt = Date.now()
-      await statusTable.set({
-        id,
-        last_attempt_at: attemptedAt,
-        last_success_at: latestStatus?.last_success_at ?? 0,
-        status: "failed",
-        error_message: error instanceof Error ? error.message : String(error),
-      })
-      logger.error(`Failed to refresh source ${id}:`, error)
-      if (cache) return cachedResponse("stale", attemptedAt + FAILED_REFRESH_BACKOFF)
+      const attemptedAt = await recordRefreshFailure(statusTable, id, latestStatus?.last_success_at ?? 0, error)
+      if (cache) return buildCachedResponse(id, cache, "stale", attemptedAt + FAILED_REFRESH_BACKOFF)
       throw createError({ statusCode: 502, message: "此来源更新失败，请稍后重试" })
     }
   } finally {

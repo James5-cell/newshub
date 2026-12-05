@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query"
 import pinyin from "@shared/pinyin.json"
 import { CardWrapper } from "~/components/column/card"
 import { searchDraftKey } from "~/hooks/useSearch"
+import { getSourceIconUrl } from "~/utils/source-icon"
 
 import "./cmdk.css"
 
@@ -39,21 +40,7 @@ function groupByColumn(items: SourceItemProps[]) {
 }
 
 const getIconStyle = (id: string, metadata: any) => {
-  const m = metadata?.[id]
-  let url = ""
-  if (m) {
-    if (!m.isDynamic) {
-      url = `/icons/${id.split("-")[0]}.png`
-    } else if (m.provider === "buzzing") {
-      url = `https://${m.subdomain}.buzzing.cc/icon.png`
-    } else if (m.home) {
-      try {
-        url = `https://www.google.com/s2/favicons?domain=${new URL(m.home).hostname}&sz=64`
-      } catch {}
-    }
-  } else {
-    url = `/icons/${id.split("-")[0]}.png`
-  }
+  const url = getSourceIconUrl(id, metadata?.[id], { isStatic: true })
   return { backgroundImage: `url(${url})` }
 }
 

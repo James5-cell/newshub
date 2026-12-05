@@ -22,6 +22,66 @@ export interface CustomSource {
   badge_label: string // optional display label for card badge
 }
 
+async function safeAddColumn(db: Database, table: string, col: string, def: string) {
+  try {
+    await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${col} ${def};`).run()
+  } catch (error) {
+    if (!/duplicate column/i.test(String(error))) throw error
+  }
+}
+
+function extractRows<T>(res: any): T[] {
+  return ((res?.results ?? res) as T[]) ?? []
+}
+
+function chunkArray<T>(items: T[], size: number): T[][] {
+  const chunks: T[][] = []
+  for (let i = 0; i < items.length; i += size) {
+    chunks.push(items.slice(i, i + size))
+  }
+  return chunks
+}
+
+const UPDATABLE_CUSTOM_SOURCE_FIELDS = [
+  "name",
+  "subdomain",
+  "provider",
+  "feed_url",
+  "type",
+  "column_id",
+  "color",
+  "is_active",
+  "interval_ms",
+  "home_url",
+  "is_mainstream_media",
+  "priority_weight",
+  "tags",
+  "badge_label",
+] as const
+
+const OVERRIDE_BULK_CHUNK_SIZE = 20
+
+async function bulkUpsertOverrideFlag(
+  db: Database,
+  sourceIds: string[],
+  column: "is_hidden" | "is_deleted",
+  value: number,
+) {
+  if (!sourceIds.length) return
+  const now = Date.now()
+  for (const chunk of chunkArray(sourceIds, OVERRIDE_BULK_CHUNK_SIZE)) {
+    const placeholders = chunk.map(() => "(?, ?, ?, ?)").join(", ")
+    const params = chunk.flatMap(id => [id, value, now, now])
+    await db.prepare(`
+      INSERT INTO source_overrides (source_id, ${column}, created_at, updated_at)
+      VALUES ${placeholders}
+      ON CONFLICT(source_id) DO UPDATE SET
+        ${column} = excluded.${column},
+        updated_at = excluded.updated_at
+    `).run(...params)
+  }
+}
+
 export class CustomSourceTable {
   private db
   constructor(db: Database) {
@@ -45,21 +105,12 @@ export class CustomSourceTable {
       );
     `).run()
 
-    // Idempotent migration via safe try-catch column additions
-    const safeAddColumn = async (col: string, def: string) => {
-      try {
-        await this.db.prepare(`ALTER TABLE custom_sources ADD COLUMN ${col} ${def};`).run()
-      } catch (error) {
-        if (!/duplicate column/i.test(String(error))) throw error
-      }
-    }
-
-    await safeAddColumn("is_mainstream_media", "INTEGER DEFAULT 0")
-    await safeAddColumn("priority_weight", "INTEGER DEFAULT 0")
-    await safeAddColumn("tags", "TEXT DEFAULT '[]'")
-    await safeAddColumn("badge_label", "TEXT DEFAULT ''")
-    await safeAddColumn("provider", "TEXT DEFAULT 'rss'")
-    await safeAddColumn("feed_url", "TEXT DEFAULT ''")
+    await safeAddColumn(this.db, "custom_sources", "is_mainstream_media", "INTEGER DEFAULT 0")
+    await safeAddColumn(this.db, "custom_sources", "priority_weight", "INTEGER DEFAULT 0")
+    await safeAddColumn(this.db, "custom_sources", "tags", "TEXT DEFAULT '[]'")
+    await safeAddColumn(this.db, "custom_sources", "badge_label", "TEXT DEFAULT ''")
+    await safeAddColumn(this.db, "custom_sources", "provider", "TEXT DEFAULT 'rss'")
+    await safeAddColumn(this.db, "custom_sources", "feed_url", "TEXT DEFAULT ''")
 
     // Migrate existing Buzzing sources
     try {
@@ -79,17 +130,15 @@ export class CustomSourceTable {
   async getAll(): Promise<CustomSource[]> {
     const res = await this.db.prepare(
       `SELECT * FROM custom_sources ORDER BY created_at DESC`,
-    ).all() as any
-    const rows = (res.results ?? res) as CustomSource[]
-    return rows ?? []
+    ).all()
+    return extractRows<CustomSource>(res)
   }
 
   async getActive(): Promise<CustomSource[]> {
     const res = await this.db.prepare(
       `SELECT * FROM custom_sources WHERE is_active = 1 ORDER BY created_at DESC`,
-    ).all() as any
-    const rows = (res.results ?? res) as CustomSource[]
-    return rows ?? []
+    ).all()
+    return extractRows<CustomSource>(res)
   }
 
   async getById(id: string): Promise<CustomSource | undefined> {
@@ -129,54 +178,17 @@ export class CustomSourceTable {
     const fields: string[] = []
     const values: any[] = []
 
-    if (source.name !== undefined) {
-      fields.push("name = ?"); values.push(source.name)
-    }
-    if (source.subdomain !== undefined) {
-      fields.push("subdomain = ?"); values.push(source.subdomain)
-    }
-    if (source.provider !== undefined) {
-      fields.push("provider = ?"); values.push(source.provider)
-    }
-    if (source.feed_url !== undefined) {
-      fields.push("feed_url = ?"); values.push(source.feed_url)
-    }
-    if (source.type !== undefined) {
-      fields.push("type = ?"); values.push(source.type)
-    }
-    if (source.column_id !== undefined) {
-      fields.push("column_id = ?"); values.push(source.column_id)
-    }
-    if (source.color !== undefined) {
-      fields.push("color = ?"); values.push(source.color)
-    }
-    if (source.is_active !== undefined) {
-      fields.push("is_active = ?"); values.push(source.is_active)
-    }
-    if (source.interval_ms !== undefined) {
-      fields.push("interval_ms = ?"); values.push(source.interval_ms)
-    }
-    if (source.home_url !== undefined) {
-      fields.push("home_url = ?"); values.push(source.home_url)
-    }
-    if (source.is_mainstream_media !== undefined) {
-      fields.push("is_mainstream_media = ?"); values.push(source.is_mainstream_media)
-    }
-    if (source.priority_weight !== undefined) {
-      fields.push("priority_weight = ?"); values.push(source.priority_weight)
-    }
-    if (source.tags !== undefined) {
-      fields.push("tags = ?"); values.push(source.tags)
-    }
-    if (source.badge_label !== undefined) {
-      fields.push("badge_label = ?"); values.push(source.badge_label)
+    for (const key of UPDATABLE_CUSTOM_SOURCE_FIELDS) {
+      if (source[key] !== undefined) {
+        fields.push(`${key} = ?`)
+        values.push(source[key])
+      }
     }
 
     if (fields.length === 0) return
 
     fields.push("updated_at = ?")
-    values.push(Date.now())
-    values.push(id)
+    values.push(Date.now(), id)
 
     const state = await this.db.prepare(
       `UPDATE custom_sources SET ${fields.join(", ")} WHERE id = ?`,
@@ -233,20 +245,11 @@ export class SourceOverrideTable {
       );
     `).run()
 
-    // Idempotent migration via safe try-catch column additions
-    const safeAddColumn = async (col: string, def: string) => {
-      try {
-        await this.db.prepare(`ALTER TABLE source_overrides ADD COLUMN ${col} ${def};`).run()
-      } catch (error) {
-        if (!/duplicate column/i.test(String(error))) throw error
-      }
-    }
-
-    await safeAddColumn("is_mainstream_media", "INTEGER DEFAULT -1")
-    await safeAddColumn("priority_weight", "INTEGER DEFAULT 0")
-    await safeAddColumn("tags", "TEXT DEFAULT NULL")
-    await safeAddColumn("badge_label", "TEXT DEFAULT NULL")
-    await safeAddColumn("is_deleted", "INTEGER DEFAULT 0")
+    await safeAddColumn(this.db, "source_overrides", "is_mainstream_media", "INTEGER DEFAULT -1")
+    await safeAddColumn(this.db, "source_overrides", "priority_weight", "INTEGER DEFAULT 0")
+    await safeAddColumn(this.db, "source_overrides", "tags", "TEXT DEFAULT NULL")
+    await safeAddColumn(this.db, "source_overrides", "badge_label", "TEXT DEFAULT NULL")
+    await safeAddColumn(this.db, "source_overrides", "is_deleted", "INTEGER DEFAULT 0")
 
     logger.success(`init/migrate source_overrides table`)
   }
@@ -254,17 +257,15 @@ export class SourceOverrideTable {
   async getAll(): Promise<SourceOverride[]> {
     const res = await this.db.prepare(
       `SELECT * FROM source_overrides ORDER BY updated_at DESC`,
-    ).all() as any
-    const rows = (res.results ?? res) as SourceOverride[]
-    return rows ?? []
+    ).all()
+    return extractRows<SourceOverride>(res)
   }
 
   async getHidden(): Promise<string[]> {
     const res = await this.db.prepare(
       `SELECT source_id FROM source_overrides WHERE is_hidden = 1 OR is_deleted = 1`,
-    ).all() as any
-    const rows = (res.results ?? res) as { source_id: string }[]
-    return rows ? rows.map(r => r.source_id) : []
+    ).all()
+    return extractRows<{ source_id: string }>(res).map(r => r.source_id)
   }
 
   async setDeleted(source_id: string, is_deleted: number) {
@@ -279,18 +280,13 @@ export class SourceOverrideTable {
     logger.success(`setDeleted source override: ${source_id} (deleted: ${is_deleted})`)
   }
 
+  async setHiddenBulk(source_ids: string[], is_hidden: number) {
+    await bulkUpsertOverrideFlag(this.db, source_ids, "is_hidden", is_hidden)
+    logger.success(`bulk setHidden source overrides for ${source_ids.length} items (hidden: ${is_hidden})`)
+  }
+
   async setDeletedBulk(source_ids: string[], is_deleted: number) {
-    const now = Date.now()
-    const stmt = this.db.prepare(`
-      INSERT INTO source_overrides (source_id, is_hidden, is_deleted, created_at, updated_at)
-      VALUES (?, 0, ?, ?, ?)
-      ON CONFLICT(source_id) DO UPDATE SET
-        is_deleted = excluded.is_deleted,
-        updated_at = excluded.updated_at
-    `)
-    for (const id of source_ids) {
-      await stmt.run(id, is_deleted, now, now)
-    }
+    await bulkUpsertOverrideFlag(this.db, source_ids, "is_deleted", is_deleted)
     logger.success(`bulk setDeleted source overrides for ${source_ids.length} items (deleted: ${is_deleted})`)
   }
 

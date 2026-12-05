@@ -1,4 +1,5 @@
-import process from "node:process"
+import { defineEventHandler } from "h3"
+import { isAdminUser } from "#/utils/admin-auth"
 
 /**
  * Admin 身份檢查 API
@@ -7,11 +8,7 @@ import process from "node:process"
  * GET /api/admin/check → { isAdmin: boolean }
  */
 export default defineEventHandler(async (event) => {
-  const adminId = process.env.ADMIN_GITHUB_ID
-  if (!adminId || !event.context.user?.id) {
-    return { isAdmin: false }
-  }
   return {
-    isAdmin: String(event.context.user.id) === String(adminId),
+    isAdmin: isAdminUser(event.context.user),
   }
 })
