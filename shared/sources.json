@@ -272,13 +272,23 @@
     "title": "热门股票"
   },
   "gelonghui": {
-    "title": "事件",
+    "redirect": "gelonghui-live",
     "name": "格隆汇",
     "type": "realtime",
     "column": "finance",
-    "home": "https://www.gelonghui.com",
+    "home": "https://www.gelonghui.com/live",
     "color": "blue",
-    "interval": 120000
+    "interval": 120000,
+    "title": "快讯"
+  },
+  "gelonghui-live": {
+    "name": "格隆汇",
+    "type": "realtime",
+    "column": "finance",
+    "home": "https://www.gelonghui.com/live",
+    "color": "blue",
+    "interval": 120000,
+    "title": "快讯"
   },
   "fastbull": {
     "redirect": "fastbull-express",
@@ -321,6 +331,16 @@
     "home": "https://news.ycombinator.com/",
     "color": "orange",
     "interval": 600000
+  },
+  "zeli": {
+    "title": "HN 中文",
+    "name": "Zeli",
+    "type": "hottest",
+    "desc": "Hacker News 中文实时翻译与 AI 摘要",
+    "column": "tech",
+    "home": "https://zeli.app/zh",
+    "color": "amber",
+    "interval": 1800000
   },
   "producthunt": {
     "name": "Product Hunt",
@@ -367,35 +387,6 @@
     "color": "blue",
     "interval": 600000,
     "title": "热搜"
-  },
-  "bilibili-hot-video": {
-    "name": "哔哩哔哩",
-    "type": "hottest",
-    "disable": "cf",
-    "column": "china",
-    "home": "https://www.bilibili.com",
-    "color": "blue",
-    "interval": 600000,
-    "title": "热门视频"
-  },
-  "bilibili-ranking": {
-    "name": "哔哩哔哩",
-    "type": "hottest",
-    "disable": "cf",
-    "column": "china",
-    "home": "https://www.bilibili.com",
-    "color": "blue",
-    "interval": 1800000,
-    "title": "排行榜"
-  },
-  "kuaishou": {
-    "name": "快手",
-    "type": "hottest",
-    "disable": "cf",
-    "column": "china",
-    "home": "https://www.kuaishou.com",
-    "color": "orange",
-    "interval": 600000
   },
   "kaopu": {
     "name": "靠谱新闻",

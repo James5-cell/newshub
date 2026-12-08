@@ -221,11 +221,16 @@ export const originSources = {
   "gelonghui": {
     name: "格隆汇",
     color: "blue",
-    title: "事件",
     column: "finance",
-    type: "realtime",
-    interval: Time.Realtime,
     home: "https://www.gelonghui.com",
+    sub: {
+      live: {
+        title: "快讯",
+        type: "realtime",
+        interval: Time.Realtime,
+        home: "https://www.gelonghui.com/live",
+      },
+    },
   },
   "fastbull": {
     name: "法布财经",
@@ -257,6 +262,16 @@ export const originSources = {
     column: "tech",
     type: "hottest",
     home: "https://news.ycombinator.com/",
+  },
+  "zeli": {
+    name: "Zeli",
+    title: "HN 中文",
+    type: "hottest",
+    column: "tech",
+    color: "amber",
+    interval: Time.Common,
+    home: "https://zeli.app/zh",
+    desc: "Hacker News 中文实时翻译与 AI 摘要",
   },
   "producthunt": {
     name: "Product Hunt",

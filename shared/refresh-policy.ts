@@ -13,6 +13,7 @@ const FAST_SOURCE_INTERVALS: Record<string, number> = {
   "jin10": 2 * 60 * 1000,
   "wallstreetcn-quick": 2 * 60 * 1000,
   "cls-telegraph": 2 * 60 * 1000,
+  "gelonghui-live": 2 * 60 * 1000,
 }
 
 export function getRefreshInterval(interval?: number, id?: string) {

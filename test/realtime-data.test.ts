@@ -4,6 +4,9 @@ import { MIN_SOURCE_INTERVAL, getRefreshInterval } from "@shared/refresh-policy"
 import { parseRSS } from "#/utils/rss2json"
 import { tranformToUTC } from "#/utils/date"
 import jin10 from "#/sources/jin10"
+import wallstreetcn from "#/sources/wallstreetcn"
+import gelonghui from "#/sources/gelonghui"
+import zeli from "#/sources/zeli"
 import { createRSSGetter } from "#/utils/rss-source"
 
 const { fetch } = vi.hoisted(() => ({ fetch: vi.fn() }))
@@ -11,6 +14,7 @@ vi.mock("#/utils/fetch", () => ({ myFetch: fetch }))
 vi.mock("#/utils/feed-fetch", () => ({ fetchFeed: fetch }))
 vi.mock("#/getters", () => ({ getters: {} }))
 afterEach(() => {
+  fetch.mockReset()
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
@@ -47,7 +51,190 @@ describe("realtime data correctness", () => {
   })
   it("accelerates only selected high frequency sources", () => {
     expect(getRefreshInterval(600_000, "jin10")).toBe(120_000)
+    expect(getRefreshInterval(600_000, "gelonghui-live")).toBe(120_000)
     expect(getRefreshInterval(600_000, "daily-rss")).toBe(600_000)
     expect(getRefreshInterval(60_000)).toBe(MIN_SOURCE_INTERVAL)
+  })
+  it("fetches WallstreetCN live, news, and hot feeds from api-one-wscn.awtmt.com", async () => {
+    const controller = new AbortController()
+    fetch.mockResolvedValueOnce({
+      data: {
+        items: [{
+          id: 3212366,
+          title: "",
+          content_text: "美国国家情报总监克莱顿：需要尽快转向后量子加密。",
+          content_short: "",
+          display_time: 1796761230,
+          uri: "https://wallstreetcn.com/livenews/3212366",
+        }],
+      },
+    })
+    const liveItems = await wallstreetcn["wallstreetcn-quick"]!({ signal: controller.signal })
+    expect(fetch).toHaveBeenCalledWith(
+      "https://api-one-wscn.awtmt.com/apiv1/content/lives?channel=global-channel&limit=30",
+      { signal: controller.signal },
+    )
+    expect(liveItems).toEqual([{
+      id: 3212366,
+      title: "美国国家情报总监克莱顿：需要尽快转向后量子加密。",
+      extra: { date: 1796761230 * 1000 },
+      url: "https://wallstreetcn.com/livenews/3212366",
+    }])
+
+    fetch.mockResolvedValueOnce({
+      data: {
+        items: [
+          {
+            resource_type: "ad",
+            resource: { id: 1, title: "ad", content_text: "", content_short: "", display_time: 1, uri: "https://example.com/ad" },
+          },
+          {
+            resource_type: "article",
+            resource: {
+              id: 3787636,
+              title: "法国总理绕过议会表决强推社保预算",
+              content_text: "",
+              content_short: "short",
+              display_time: 1796756395,
+              uri: "https://wallstreetcn.com/articles/3787636",
+            },
+          },
+        ],
+      },
+    })
+    const newsItems = await wallstreetcn["wallstreetcn-news"]!({ signal: controller.signal })
+    expect(fetch).toHaveBeenCalledWith(
+      "https://api-one-wscn.awtmt.com/apiv1/content/information-flow?channel=global-channel&accept=article&limit=30",
+      { signal: controller.signal },
+    )
+    expect(newsItems).toEqual([{
+      id: 3787636,
+      title: "法国总理绕过议会表决强推社保预算",
+      extra: { date: 1796756395 * 1000 },
+      url: "https://wallstreetcn.com/articles/3787636",
+    }])
+
+    fetch.mockResolvedValueOnce({
+      data: {
+        day_items: [{
+          id: 3787552,
+          title: "热门文章标题",
+          content_text: "",
+          content_short: "",
+          display_time: 1796690891,
+          uri: "https://wallstreetcn.com/articles/3787552",
+        }],
+      },
+    })
+    const hotItems = await wallstreetcn["wallstreetcn-hot"]!({ signal: controller.signal })
+    expect(fetch).toHaveBeenCalledWith(
+      "https://api-one-wscn.awtmt.com/apiv1/content/articles/hot?period=all",
+      { signal: controller.signal },
+    )
+    expect(hotItems).toEqual([{
+      id: 3787552,
+      title: "热门文章标题",
+      url: "https://wallstreetcn.com/articles/3787552",
+    }])
+    for (const [calledUrl] of fetch.mock.calls) {
+      expect(calledUrl).not.toContain("api-one.wallstcn.com")
+    }
+  })
+  it("fetches Gelonghui live flashes including titleless entries from official API", async () => {
+    const controller = new AbortController()
+    fetch.mockResolvedValue({
+      statusCode: 200,
+      result: [
+        {
+          id: 2800785,
+          title: "",
+          contentPrefix: "格隆汇12月9日｜",
+          content: "格隆汇12月9日｜据Politico：美国参议员沃伦预计芯片相关措施将被纳入国防法案。",
+          createTimestamp: 1796761291,
+          route: "https://www.gelonghui.com/live/2800785",
+          level: 0,
+        },
+        {
+          id: 2800782,
+          title: "AOC放弃角逐总统",
+          contentPrefix: "格隆汇12月9日｜",
+          content: "格隆汇12月9日｜据Axios报道，AOC宣布竞选参议员。",
+          createTimestamp: 1796760873,
+          level: 1,
+        },
+      ],
+    })
+    const items = await gelonghui["gelonghui-live"]!({ signal: controller.signal })
+    expect(fetch).toHaveBeenCalledWith(
+      "https://www.gelonghui.com/api/live-channels/all/lives/v4?category=all&limit=30",
+      { signal: controller.signal },
+    )
+    expect(items).toEqual([
+      {
+        id: 2800785,
+        title: "据Politico：美国参议员沃伦预计芯片相关措施将被纳入国防法案。",
+        url: "https://www.gelonghui.com/live/2800785",
+        pubDate: 1796761291 * 1000,
+      },
+      {
+        id: 2800782,
+        title: "AOC放弃角逐总统",
+        url: "https://www.gelonghui.com/live/2800782",
+        pubDate: 1796760873 * 1000,
+        extra: {
+          hover: "据Axios报道，AOC宣布竞选参议员。",
+          info: "✰",
+        },
+      },
+    ])
+  })
+  it("parses Zeli Chinese HN digest markdown and guards invalid responses", async () => {
+    const controller = new AbortController()
+    fetch.mockResolvedValueOnce(`# Hacker News · Past 24 Hours
+
+> 51 stories from the past 24 hours, ranked by points · language: zh
+
+## 1. Linux 内核漏洞：普通用户可劫持 TCP 端口
+
+▲ 747 · 💬 167 · [original](https://www.openwall.com/lists/oss-security/2026/12/07/3) · [HN](https://news.ycombinator.com/item?id=50800677) · [summary](https://zeli.app/zh/story/50800677)
+
+漏洞自 4.11 起存在，
+需升级内核缓解。
+
+## 2. Ask HN: 有哪些值得推荐的本地工具？
+
+▲ 120 · 💬 45 · [HN](https://news.ycombinator.com/item?id=50809999) · [summary](https://zeli.app/zh/story/50809999)
+
+社区整理了一批离线开发工具。
+`)
+
+    const items = await zeli({ signal: controller.signal })
+    expect(fetch).toHaveBeenCalledWith(
+      "https://zeli.app/zh/digest/latest.md",
+      { signal: controller.signal, responseType: "text" },
+    )
+    expect(items).toEqual([
+      {
+        id: "50800677",
+        title: "Linux 内核漏洞：普通用户可劫持 TCP 端口",
+        url: "https://zeli.app/zh/story/50800677",
+        extra: {
+          info: "747 分 · 167 评",
+          hover: "漏洞自 4.11 起存在， 需升级内核缓解。",
+        },
+      },
+      {
+        id: "50809999",
+        title: "Ask HN: 有哪些值得推荐的本地工具？",
+        url: "https://zeli.app/zh/story/50809999",
+        extra: {
+          info: "120 分 · 45 评",
+          hover: "社区整理了一批离线开发工具。",
+        },
+      },
+    ])
+
+    fetch.mockResolvedValueOnce("   ")
+    await expect(zeli({ signal: controller.signal })).rejects.toThrow(TypeError)
   })
 })
