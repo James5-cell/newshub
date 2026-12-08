@@ -1,7 +1,10 @@
 import process from "node:process"
-import { createError, defineEventHandler, readBody, setHeader } from "h3"
+import { createError, defineEventHandler, isError, readBody, setHeader } from "h3"
 import { verifyPrimitiveMetadata } from "@shared/verify"
+import { initializeTable } from "#/database/init"
 import { UserTable } from "#/database/user"
+
+const MAX_SYNC_PAYLOAD_BYTES = 64 * 1024
 
 export default defineEventHandler(async (event) => {
   setHeader(event, "Cache-Control", "no-store")
@@ -10,11 +13,19 @@ export default defineEventHandler(async (event) => {
     const db = useDatabase()
     if (!db) throw new Error("Not found database")
     const userTable = new UserTable(db)
-    if (process.env.INIT_TABLE !== "false") await userTable.init()
+    if (process.env.INIT_TABLE !== "false") await initializeTable(db, "user", () => userTable.init())
     let row
     if (event.method === "POST") {
-      const { data, updatedTime, manualOrderByColumn } = verifyPrimitiveMetadata(await readBody(event))
-      row = await userTable.setData(id, JSON.stringify({ data, manualOrderByColumn: manualOrderByColumn ?? {} }), updatedTime)
+      const parsed = verifyPrimitiveMetadata(await readBody(event))
+      const serialized = JSON.stringify({
+        data: parsed.data,
+        manualOrderByColumn: parsed.manualOrderByColumn ?? {},
+      })
+      if (serialized.length > MAX_SYNC_PAYLOAD_BYTES) {
+        throw createError({ statusCode: 413, message: "Sync payload exceeds maximum size" })
+      }
+      const clampedUpdatedTime = Math.min(parsed.updatedTime, Date.now() + 60_000)
+      row = await userTable.setData(id, serialized, clampedUpdatedTime)
     } else {
       row = await userTable.getData(id)
     }
@@ -27,10 +38,14 @@ export default defineEventHandler(async (event) => {
       ...(event.method === "POST" && { success: true }),
     }
   } catch (e) {
+    if (isError(e)) throw e
+    if (e instanceof Error && e.name === "ZodError") {
+      throw createError({ statusCode: 400, message: "Invalid sync payload" })
+    }
     logger.error(e)
     throw createError({
       statusCode: 500,
-      message: e instanceof Error ? e.message : "Internal Server Error",
+      message: "Internal Server Error",
     })
   }
 })

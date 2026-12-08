@@ -40,8 +40,10 @@ export function PostSomaAnalytics() {
       document.head.appendChild(gtagScript)
 
       window.dataLayer = window.dataLayer || []
-      window.gtag = window.gtag || function (...args: unknown[]) {
-        window.dataLayer?.push(args)
+      window.gtag = window.gtag || function gtag() {
+        // Google's gtag.js requires pushing the native Arguments object, not a plain Array.
+        // eslint-disable-next-line prefer-rest-params
+        window.dataLayer?.push(arguments)
       }
 
       window.gtag("js", new Date())
@@ -67,6 +69,8 @@ export function PostSomaAnalytics() {
         })
       }
 
+      initializedRef.current = true
+    } else if (primaryGaId && typeof window.gtag === "function") {
       initializedRef.current = true
     }
 

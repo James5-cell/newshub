@@ -5,6 +5,7 @@ import type { SourceID } from "@shared/types"
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import pinyin from "@shared/pinyin.json"
+import { sanitizeHttpUrl } from "@shared/url"
 import { CardWrapper } from "~/components/column/card"
 import { searchDraftKey } from "~/hooks/useSearch"
 import { getSourceIconUrl } from "~/utils/source-icon"
@@ -41,7 +42,7 @@ function groupByColumn(items: SourceItemProps[]) {
 
 const getIconStyle = (id: string, metadata: any) => {
   const url = getSourceIconUrl(id, metadata?.[id], { isStatic: true })
-  return { backgroundImage: `url(${url})` }
+  return url ? { backgroundImage: `url(${url})` } : undefined
 }
 
 function keepNativeActivation(event: KeyboardEvent<HTMLElement>) {
@@ -54,23 +55,41 @@ export function SearchBar() {
   const { data: catData, isError: directoryError, isLoading: directoryLoading, refetch: reloadDirectory } = useSourceCategories()
 
   const [query, setQuery] = useState(() => opened ? safeSessionStorage.getItem(searchDraftKey) ?? "" : "")
+  const [debouncedQuery, setDebouncedQuery] = useState(query)
+  const prevOpenedRef = useRef(opened)
+
+  useEffect(() => {
+    const wasOpened = prevOpenedRef.current
+    prevOpenedRef.current = opened
+    if (opened && !wasOpened) {
+      const draft = safeSessionStorage.getItem(searchDraftKey) ?? ""
+      if (draft) {
+        setQuery(draft)
+        setDebouncedQuery(draft)
+      }
+    } else if (!opened && wasOpened) {
+      safeSessionStorage.removeItem(searchDraftKey)
+      setQuery("")
+      setDebouncedQuery("")
+    }
+  }, [opened])
+
   useEffect(() => {
     if (opened) safeSessionStorage.setItem(searchDraftKey, query)
-    else safeSessionStorage.removeItem(searchDraftKey)
   }, [opened, query])
-  const [debouncedQuery, setDebouncedQuery] = useState(query)
 
   useEffect(() => {
     const handler = setTimeout(() => {
       setDebouncedQuery(query)
-    }, 200)
+    }, 300)
     return () => clearTimeout(handler)
   }, [query])
 
+  const trimmedDebounced = debouncedQuery.trim()
   const { data: searchResults, isFetching, isError, refetch } = useQuery({
-    queryKey: ["search", debouncedQuery],
+    queryKey: ["search", trimmedDebounced],
     queryFn: async () => {
-      if (!debouncedQuery.trim()) return null
+      if (trimmedDebounced.length < 2) return null
       return await myFetch<{
         intent: string
         sources: Array<{ id: SourceID, name: string, title?: string, column: string, color: string }>
@@ -84,11 +103,11 @@ export function SearchBar() {
           sourceName: string
           sourceColor: string
         }>
-      }>(`/search?q=${encodeURIComponent(debouncedQuery)}`)
+      }>(`/search?q=${encodeURIComponent(trimmedDebounced)}`)
     },
-    enabled: opened && debouncedQuery.trim().length > 0,
+    enabled: opened && trimmedDebounced.length >= 2,
     retry: false,
-    staleTime: 5000,
+    staleTime: 15000,
   })
 
   const sourceItems = useMemo(() => {
@@ -127,28 +146,67 @@ export function SearchBar() {
   const returnFocus = useRef<HTMLElement | null>(null)
   const [preferredValue, setPreferredValue] = useState("")
 
-  const hasSearchQuery = query.trim().length > 0
-  const searching = hasSearchQuery && (query !== debouncedQuery || isFetching)
+  const trimmedQuery = query.trim().toLowerCase()
+  const hasSearchQuery = trimmedQuery.length > 0
+  const localSourceMatches = useMemo(() => {
+    if (!trimmedQuery) return []
+    const matches: SourceItemProps[] = []
+    for (const group of sourceItems) {
+      for (const src of group.sources) {
+        const hay = `${src.id} ${src.name} ${src.title ?? ""} ${src.pinyin}`.toLowerCase()
+        if (hay.includes(trimmedQuery)) matches.push(src)
+      }
+    }
+    return matches.slice(0, 10)
+  }, [sourceItems, trimmedQuery])
+
+  const mergedMatchedSources = useMemo(() => {
+    if (!hasSearchQuery) return []
+    const byId = new Map<string, SourceItemProps>()
+    for (const src of localSourceMatches) byId.set(src.id, src)
+    if (searchResults?.sources) {
+      for (const src of searchResults.sources) {
+        if (!byId.has(src.id)) {
+          byId.set(src.id, {
+            id: src.id,
+            name: src.name,
+            title: src.title,
+            column: src.column,
+            pinyin: "",
+          })
+        }
+      }
+    }
+    return Array.from(byId.values()).slice(0, 10)
+  }, [hasSearchQuery, localSourceMatches, searchResults])
+
+  const matchedArticles = useMemo(
+    () => (trimmedQuery.length >= 2 && searchResults?.items ? searchResults.items : []),
+    [trimmedQuery.length, searchResults],
+  )
+  const searching = trimmedQuery.length >= 2 && (query !== debouncedQuery || isFetching)
   const options = useMemo(() => {
     const entries = new Map<string, SourceID>()
     if (!hasSearchQuery) {
       for (const group of sourceItems) {
         for (const source of group.sources) entries.set(source.id, source.id)
       }
-    } else if (!searching && !isError && searchResults) {
-      for (const source of searchResults.sources) entries.set(source.id, source.id)
-      for (const item of searchResults.items) entries.set(articleValue(item), item.sourceId)
+    } else {
+      for (const source of mergedMatchedSources) entries.set(source.id, source.id)
+      if (!searching && !isError) {
+        for (const item of matchedArticles) entries.set(articleValue(item), item.sourceId)
+      }
     }
     return entries
-  }, [hasSearchQuery, searching, isError, searchResults, sourceItems])
+  }, [hasSearchQuery, searching, isError, mergedMatchedSources, matchedArticles, sourceItems])
   const value = options.has(preferredValue) ? preferredValue : options.keys().next().value ?? ""
   const previewId = options.get(value)
-  const searchFailed = hasSearchQuery && !searching && isError
+  const searchFailed = trimmedQuery.length >= 2 && !searching && isError
   const directoryUnavailable = !hasSearchQuery && !sourceItems.length
   let status = ""
   if (searching) status = "正在搜索…"
   else if (searchFailed) status = "搜索暂时不可用。"
-  else if (hasSearchQuery && searchResults && !options.size) status = "没有找到结果，试试其他关键词。"
+  else if (hasSearchQuery && !options.size && (trimmedQuery.length < 2 || searchResults)) status = "没有找到结果，试试其他关键词。"
   else if (directoryUnavailable) {
     status = directoryLoading ? "正在加载来源清单…" : directoryError ? "来源清单暂时无法加载，仍可输入关键词搜索新闻。" : "暂无可浏览的来源，可输入关键词搜索新闻。"
   }
@@ -200,28 +258,22 @@ export function SearchBar() {
                   </button>
                 )}
                 <Command.List label="搜索结果" hidden={!options.size}>
-                  {hasSearchQuery && searchResults && options.size > 0 ? (
+                  {hasSearchQuery && options.size > 0 ? (
                     <>
-                      {searchResults.sources.length > 0 && (
+                      {mergedMatchedSources.length > 0 && (
                         <Command.Group heading="来源">
-                          {searchResults.sources.map(src => (
+                          {mergedMatchedSources.map(src => (
                             <SourceItem
                               key={src.id}
-                              item={{
-                                id: src.id,
-                                name: src.name,
-                                title: src.title,
-                                column: src.column,
-                                pinyin: ""
-                              }}
+                              item={src}
                               metadata={catData?.metadata}
                             />
                           ))}
                         </Command.Group>
                       )}
-                      {searchResults.items.length > 0 && (
+                      {matchedArticles.length > 0 && (
                         <Command.Group heading="相关新闻">
-                          {searchResults.items.map(item => (
+                          {matchedArticles.map(item => (
                             <NewsItemRow
                               key={articleValue(item)}
                               item={item}
@@ -241,7 +293,7 @@ export function SearchBar() {
                 </Command.List>
               </div>
               <div className="search-preview" onKeyDown={keepNativeActivation}>
-                {previewId && <CardWrapper id={previewId} />}
+                {previewId && <CardWrapper key={previewId} id={previewId} />}
               </div>
             </div>
           </Command>
@@ -292,8 +344,9 @@ function NewsItemRow({ item, metadata }: { item: any, metadata: any }) {
       className="news-result cursor-pointer rounded-md hover:bg-white/[0.05] aria-selected:bg-white/[0.08]"
       onSelect={() => {
         const width = window.innerWidth
-        const url = width < 768 ? item.mobileUrl || item.url : item.url
-        window.open(url, "_blank", "noopener,noreferrer")
+        const rawUrl = width < 768 ? item.mobileUrl || item.url : item.url
+        const safeUrl = sanitizeHttpUrl(rawUrl)
+        if (safeUrl) window.open(safeUrl, "_blank", "noopener,noreferrer")
       }}
     >
       <span className="result-title">{item.title}</span>

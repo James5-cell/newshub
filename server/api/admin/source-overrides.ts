@@ -1,4 +1,4 @@
-import { createError, defineEventHandler, getMethod, readBody } from "h3"
+import { createError, defineEventHandler, getMethod, readBody, setHeader } from "h3"
 import { type SourceOverrideTable, getOverrideTable } from "#/database/source-config"
 import { assertAdmin } from "#/utils/admin-auth"
 
@@ -6,7 +6,12 @@ function parseOverrideTraits(body: Record<string, any>) {
   let tags: string | undefined
   if (body.tags !== undefined) {
     try {
-      tags = JSON.stringify(typeof body.tags === "string" ? JSON.parse(body.tags) : body.tags)
+      const parsed = typeof body.tags === "string" ? JSON.parse(body.tags) : body.tags
+      tags = JSON.stringify(
+        Array.isArray(parsed)
+          ? parsed.filter((t): t is string => typeof t === "string").map(t => t.trim()).filter(Boolean).slice(0, 20)
+          : [],
+      )
     } catch {
       tags = "[]"
     }
@@ -21,6 +26,10 @@ function parseOverrideTraits(body: Record<string, any>) {
 }
 
 async function handleBulkOverride(table: SourceOverrideTable, body: any) {
+  if (!Array.isArray(body.ids) || !body.ids.length || body.ids.length > 200
+    || body.ids.some((id: unknown) => typeof id !== "string" || !id || id.length > 120)) {
+    throw createError({ statusCode: 400, message: "ids must be an array of 1–200 valid source IDs" })
+  }
   if (typeof body.is_hidden === "number") {
     await table.setHiddenBulk(body.ids, body.is_hidden)
     return { success: true, count: body.ids.length, is_hidden: body.is_hidden }
@@ -61,6 +70,7 @@ export default defineEventHandler(async (event) => {
 
   if (method === "GET") {
     assertAdmin(event)
+    setHeader(event, "Cache-Control", "no-store")
     const table = await getOverrideTable()
     if (!table) throw createError({ statusCode: 500, message: "Database unavailable" })
     return await table.getAll()

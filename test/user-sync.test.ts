@@ -56,4 +56,13 @@ describe("reader preference sync", () => {
     expect(await sync()).toEqual({ data, manualOrderByColumn: {}, updatedTime: 10 })
     expect(await sync({ data, updatedTime: 11 })).toEqual({ data, manualOrderByColumn: {}, updatedTime: 11, success: true })
   })
+
+  it("returns 400 on invalid sync schema payloads instead of 500", async () => {
+    const response = await toWebHandler(app)(new Request("http://localhost/api/me/sync", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ data: { focus: ["a"] }, updatedTime: -1 }),
+    }))
+    expect(response.status).toBe(400)
+  })
 })

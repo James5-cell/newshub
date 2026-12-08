@@ -36,8 +36,9 @@ export default defineEventHandler((event) => {
     sitemap += `  </url>\n`
   }
 
-  // 3. Fixed Column Pages (focus, news, hottest, realtime, more)
+  // 3. Fixed Column Pages (exclude client-localStorage-only focus column)
   for (const id of fixedColumnIds) {
+    if (id === "focus") continue
     const priority = id === "hottest" || id === "realtime" ? "0.9" : "0.8"
     const changefreq = id === "hottest" || id === "realtime" ? "always" : "hourly"
     

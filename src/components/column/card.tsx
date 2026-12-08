@@ -5,11 +5,13 @@ import { AnimatePresence, motion, useInView } from "framer-motion"
 import { forwardRef, useImperativeHandle, useLayoutEffect, useState } from "react"
 import { sources } from "@shared/sources"
 import { AUTO_REFRESH_INTERVAL } from "@shared/refresh-policy"
+import { sanitizeHttpUrl } from "@shared/url"
 import { OverlayScrollbar } from "../common/overlay-scrollbar"
 import { narrowViewportAtom } from "~/atoms"
 import { useRefreshToastAction } from "~/hooks/useRefetch"
 import { customSourceMapAtom } from "~/hooks/useCustomSources"
 import { useSourceCategories } from "~/hooks/useSourceCategories"
+import { toTimestampMs } from "~/utils/refresh"
 import { getSourceIconUrl } from "~/utils/source-icon"
 
 export interface ItemsProps extends React.HTMLAttributes<HTMLDivElement> {
@@ -18,14 +20,15 @@ export interface ItemsProps extends React.HTMLAttributes<HTMLDivElement> {
   readerColumn?: FixedColumnID
   readerState?: "active" | "preload" | "idle"
   waitForBatch?: boolean
+  managedByBatch?: boolean
   deferRender?: boolean
   isDragging?: boolean
   setHandleRef?: (ref: HTMLElement | null) => void
 }
 
-type NewsCardProps = Pick<ItemsProps, "id" | "setHandleRef" | "order" | "readerColumn" | "readerState" | "waitForBatch">
+type NewsCardProps = Pick<ItemsProps, "id" | "setHandleRef" | "order" | "readerColumn" | "readerState" | "waitForBatch" | "managedByBatch">
 
-export const CardWrapper = forwardRef<HTMLElement, ItemsProps>(({ id, order, isDragging, readerState, waitForBatch, deferRender, readerColumn, setHandleRef, style, ...props }, dndRef) => {
+export const CardWrapper = forwardRef<HTMLElement, ItemsProps>(({ id, order, isDragging, readerState, waitForBatch, managedByBatch, deferRender, readerColumn, setHandleRef, style, ...props }, dndRef) => {
   const ref = useRef<HTMLDivElement>(null)
 
   const inView = useInView(ref, {
@@ -53,14 +56,14 @@ export const CardWrapper = forwardRef<HTMLElement, ItemsProps>(({ id, order, isD
     >
       {(readerState ? readerState !== "idle" : inView) && (
         <div className="contents" inert={readerState === "preload"}>
-          <NewsCard waitForBatch={waitForBatch} readerState={readerState} readerColumn={readerColumn} id={id} order={order} setHandleRef={setHandleRef} />
+          <NewsCard waitForBatch={waitForBatch} managedByBatch={managedByBatch} readerState={readerState} readerColumn={readerColumn} id={id} order={order} setHandleRef={setHandleRef} />
         </div>
       )}
     </div>
   )
 })
 
-function NewsCard({ id, setHandleRef, order, readerColumn, readerState, waitForBatch }: NewsCardProps) {
+function NewsCard({ id, setHandleRef, order, readerColumn, readerState, waitForBatch, managedByBatch }: NewsCardProps) {
   const [ordering, setOrdering] = useState(false)
   const orderButtonRef = useRef<HTMLButtonElement | null>(null)
   const { runRefresh, isRefreshing, limitReached, refreshTooltip } = useRefreshToastAction(
@@ -78,7 +81,7 @@ function NewsCard({ id, setHandleRef, order, readerColumn, readerState, waitForB
   const name = meta?.name || staticSource?.name || customSource?.name || (id as string)
   const title = meta?.title || staticSource?.title || customSource?.title
   const desc = staticSource?.desc
-  const home = meta?.home || staticSource?.home || customSource?.home
+  const home = sanitizeHttpUrl(meta?.home || staticSource?.home || customSource?.home)
   const sourceType = meta?.type || staticSource?.type || customSource?.type
 
   const iconUrl = getSourceIconUrl(
@@ -96,39 +99,52 @@ function NewsCard({ id, setHandleRef, order, readerColumn, readerState, waitForB
       if (cached && cached.nextRefreshAt && Date.now() < cached.nextRefreshAt) return cached
       const response = await myFetch<SourceResponse>(`/s?id=${encodeURIComponent(id)}`, { timeout: 60000 })
 
-      function diff() {
-        try {
-          const sType = sources[id]?.type || customMap[id as string]?.type
-          if (response.items && sType === "hottest" && cacheSources.has(id)) {
-            response.items.forEach((item, i) => {
-              const o = cacheSources.get(id)!.items.findIndex(k => k.id === item.id)
-              item.extra = {
-                ...item?.extra,
-                diff: o === -1 ? undefined : o - i,
+      let normalizedResponse = response
+      try {
+        const sType = meta?.type || sources[id]?.type || customMap[id as string]?.type
+        const prevItems = cacheSources.get(id)?.items
+        if (response.items && sType === "hottest" && prevItems) {
+          normalizedResponse = {
+            ...response,
+            items: response.items.map((item, i) => {
+              const o = prevItems.findIndex(k => k.id === item.id)
+              return {
+                ...item,
+                extra: {
+                  ...item?.extra,
+                  diff: o === -1 ? undefined : o - i,
+                },
               }
-            })
+            }),
           }
-        } catch (e) {
-          console.error(e)
         }
+      } catch (e) {
+        console.error(e)
       }
 
-      diff()
-
       const latest = cacheSources.get(id)
-      if (latest && Number(latest.updatedTime) > Number(response.updatedTime)) return latest
-      cacheSources.set(id, response)
-      return response
+      if (latest && toTimestampMs(latest.updatedTime) > toTimestampMs(normalizedResponse.updatedTime)) return latest
+      cacheSources.set(id, normalizedResponse)
+      return normalizedResponse
     },
     initialData: () => cacheSources.get(id),
+    initialDataUpdatedAt: () => toTimestampMs(cacheSources.get(id)?.updatedTime) || undefined,
     staleTime: ({ state }) => state.data?.nextRefreshAt
       ? Math.max(0, state.data.nextRefreshAt - state.dataUpdatedAt)
       : AUTO_REFRESH_INTERVAL,
-    refetchOnMount: true,
+    refetchOnMount: () => {
+      const cached = cacheSources.get(id)
+      if (!cached) return true
+      const expired = !cached.nextRefreshAt || Date.now() >= cached.nextRefreshAt
+      if (!cached.items.length && expired) return true
+      if (!managedByBatch && expired) return true
+      return false
+    },
     refetchOnReconnect: false,
     refetchOnWindowFocus: false,
     retry: false,
   })
+  const uncachedFailure = data?.status === "stale" && !data.items.length && !toTimestampMs(data.updatedTime)
 
   // An adjacent card may finish its first request before the reader ever sees it.
   const wasPreloaded = useRef(false)
@@ -148,17 +164,30 @@ function NewsCard({ id, setHandleRef, order, readerColumn, readerState, waitForB
       {/* Card header */}
       <div className="source-card-header flex justify-between items-center px-3 py-2.5 border-b border-white/[0.06]">
         <div className="flex gap-2 items-center min-w-0">
-          <a
-            className="w-7 h-7 rounded-full bg-cover bg-center flex-shrink-0 border border-white/10"
-            target="_blank"
-            href={home}
-            title={desc}
-            aria-label={`访问${name}网站`}
-            rel="noopener noreferrer"
-            style={{
-              backgroundImage: iconUrl ? `url(${iconUrl})` : undefined,
-            }}
-          />
+          {home
+            ? (
+                <a
+                  className="w-7 h-7 rounded-full bg-cover bg-center flex-shrink-0 border border-white/10"
+                  target="_blank"
+                  href={home}
+                  title={desc}
+                  aria-label={`访问${name}网站`}
+                  rel="noopener noreferrer"
+                  style={{
+                    backgroundImage: iconUrl ? `url(${iconUrl})` : undefined,
+                  }}
+                />
+              )
+            : (
+                <div
+                  className="w-7 h-7 rounded-full bg-cover bg-center flex-shrink-0 border border-white/10"
+                  title={desc}
+                  aria-hidden="true"
+                  style={{
+                    backgroundImage: iconUrl ? `url(${iconUrl})` : undefined,
+                  }}
+                />
+              )}
           <div className="flex flex-col min-w-0">
             <div className="flex items-center gap-1.5 min-w-0">
               <span className="text-sm font-semibold text-white/90 truncate" title={desc}>
@@ -169,7 +198,7 @@ function NewsCard({ id, setHandleRef, order, readerColumn, readerState, waitForB
               )}
             </div>
             <span className="text-xs text-neutral-400 flex items-center gap-1">
-              <UpdatedTime isError={isError} isStale={data?.status === "stale"} updatedTime={data?.updatedTime} />
+              <UpdatedTime isError={isError || uncachedFailure} isFetching={isFetching} isStale={data?.status === "stale"} updatedTime={data?.updatedTime} />
             </span>
           </div>
         </div>
@@ -253,7 +282,7 @@ function NewsCard({ id, setHandleRef, order, readerColumn, readerState, waitForB
           )}
           {!waitForBatch && !isFetching && !data?.items?.length && (
             <p className="px-4 py-8 text-sm text-neutral-400" role="status">
-              {isError ? "暂时无法加载内容，可点击上方刷新按钮重试。" : "暂无内容，请稍后再来。"}
+              {(isError || uncachedFailure) ? "暂时无法加载内容，可点击上方刷新按钮重试。" : "暂无内容，请稍后再来。"}
             </p>
           )}
         </div>
@@ -279,10 +308,10 @@ function NewsFeed({ column, id, ready, children }: PropsWithChildren<{ column?: 
   )
 }
 
-function UpdatedTime({ isError, isStale, updatedTime }: { updatedTime?: number | string, isError: boolean, isStale: boolean }) {
+function UpdatedTime({ updatedTime, isError, isFetching, isStale }: { updatedTime?: number | string, isError: boolean, isFetching: boolean, isStale: boolean }) {
   const relativeTime = useRelativeTime(updatedTime ?? "")
   if (relativeTime) return <span title={isStale || isError ? "暂未获取到新内容，显示上次成功更新的数据" : "上次成功抓取时间"}>{`${relativeTime}检查${isStale || isError ? " · 暂用旧数据" : ""}`}</span>
-  if (isError) return <span className="text-red-300">获取失败</span>
+  if (isError || (isStale && !isFetching)) return <span className="text-red-300">获取失败</span>
   return "加载中..."
 }
 
@@ -318,9 +347,11 @@ function ExtraInfo({ item }: { item: NewsItem }) {
   }
   if (item?.extra?.icon) {
     const { url, scale } = typeof item.extra.icon === "string" ? { url: item.extra.icon, scale: undefined } : item.extra.icon
+    const safeIconUrl = sanitizeHttpUrl(url)
+    if (!safeIconUrl) return null
     return (
       <img
-        src={url}
+        src={safeIconUrl}
         alt=""
         style={{
           transform: `scale(${scale ?? 1})`,
@@ -347,7 +378,7 @@ function NewsListHot({ items }: { items: NewsItem[] }) {
       {items?.map((item, i) => (
         <li key={item.id}>
         <a
-          href={isNarrow ? item.mobileUrl || item.url : item.url}
+          href={sanitizeHttpUrl(isNarrow ? item.mobileUrl || item.url : item.url) || undefined}
           target="_blank"
           rel="noopener noreferrer"
           title={item.extra?.hover}
@@ -389,7 +420,7 @@ function NewsListTimeLine({ items }: { items: NewsItem[] }) {
         >
           <a
             className="block px-2 py-1.5 cursor-pointer hover:bg-white/[0.04] visited:text-neutral-500"
-            href={isNarrow ? item.mobileUrl || item.url : item.url}
+            href={sanitizeHttpUrl(isNarrow ? item.mobileUrl || item.url : item.url) || undefined}
             title={item.extra?.hover}
             target="_blank"
             rel="noopener noreferrer"

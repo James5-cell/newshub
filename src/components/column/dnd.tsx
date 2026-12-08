@@ -19,6 +19,7 @@ import { primitiveMetadataAtom } from "~/atoms/primitiveMetadataAtom"
 import { customSourceMapAtom } from "~/hooks/useCustomSources"
 import { useSourceOverrides } from "~/hooks/useSourceOverrides"
 import { useSourceCategories } from "~/hooks/useSourceCategories"
+import { getSourceIconUrl } from "~/utils/source-icon"
 
 const AnimationDuration = 200
 const lastSource = new Map<FixedColumnID, SourceID>()
@@ -59,7 +60,7 @@ export function Dnd() {
     // Fallback when backend is unavailable or error
     if (isCatError) {
       if (currentColumnID === "more" || currentColumnID === "news") {
-        const allStatic = Object.keys(sources)
+        const allStatic = Object.entries(sources).filter(([, s]) => !s.redirect).map(([id]) => id)
         const dynIds = customSourceIds
         const hiddenSet = new Set(hiddenSourceIds)
         return [...allStatic, ...dynIds].filter(id => !hiddenSet.has(id)) as SourceID[]
@@ -211,6 +212,7 @@ export function Dnd() {
                 readerColumn={compact ? currentColumnID : undefined}
                 readerState={readerState}
                 waitForBatch={waitingForBatch}
+                managedByBatch
                 deferRender={!compact && i >= 6}
                 order={{ first: i === 0, last: i === allItems.length - 1, move: step => move(i, step) }}
               />
@@ -229,19 +231,20 @@ function DndWrapper({ items, onReorder, isSingleColumn, children }: PropsWithChi
   isSingleColumn: boolean
 }>) {
   const onDropTargetChange = useCallback(({ location, source }: BaseEventPayload<ElementDragType>) => {
-    const traget = location.current.dropTargets[0]
-    if (!traget?.data || !source?.data) return
-    const closestEdgeOfTarget = extractClosestEdge(traget.data)
+    const target = location.current.dropTargets[0]
+    if (!target?.data || !source?.data) return
+    const closestEdgeOfTarget = extractClosestEdge(target.data)
     const fromIndex = items.indexOf(source.data.id as SourceID)
-    const toIndex = items.indexOf(traget.data.id as SourceID)
+    const toIndex = items.indexOf(target.data.id as SourceID)
     if (fromIndex === toIndex || fromIndex === -1 || toIndex === -1) return
     const update = reorderWithEdge({
       list: items,
       startIndex: fromIndex,
       indexOfTarget: toIndex,
       closestEdgeOfTarget,
-      axis: isSingleColumn ? "horizontal" : "vertical",
+      axis: isSingleColumn || closestEdgeOfTarget === "left" || closestEdgeOfTarget === "right" ? "horizontal" : "vertical",
     })
+    if (update.every((id, idx) => id === items[idx])) return
     onReorder(update)
   }, [items, onReorder, isSingleColumn])
   // 避免动画干扰
@@ -259,13 +262,17 @@ function DndWrapper({ items, onReorder, isSingleColumn, children }: PropsWithChi
 }
 
 function CardOverlay({ id }: { id: SourceID }) {
+  const { data: catData } = useSourceCategories()
   const customMap = useAtomValue(customSourceMapAtom)
+  const meta = catData?.metadata?.[id]
   const staticSource = sources[id]
   const customSource = customMap[id as string]
-  const name = staticSource?.name || customSource?.name || id
-  const iconUrl = staticSource
-    ? `/icons/${(id as string).split("-")[0]}.png`
-    : (customSource ? `https://${customSource.subdomain}.buzzing.cc/icon.png` : undefined)
+  const name = meta?.name || staticSource?.name || customSource?.name || id
+  const iconUrl = getSourceIconUrl(
+    id,
+    meta,
+    customSource ?? (staticSource ? { isStatic: true } : undefined),
+  )
 
   return (
     <div className={$(
@@ -290,6 +297,7 @@ function CardOverlay({ id }: { id: SourceID }) {
         <div className="flex gap-2 text-sm op-40">
           <button
             type="button"
+            aria-label="拖拽排序"
             className="i-ph:dots-six-vertical cursor-grabbing"
           />
         </div>
@@ -298,17 +306,22 @@ function CardOverlay({ id }: { id: SourceID }) {
   )
 }
 
-function SortableCardWrapper({ id, order, readerColumn, readerState, waitForBatch, deferRender }: ItemsProps) {
+function SortableCardWrapper({ id, order, readerColumn, readerState, waitForBatch, managedByBatch, deferRender }: ItemsProps) {
+  const allowedEdges = useMemo<("top" | "bottom" | "left" | "right")[]>(
+    () => readerColumn ? ["left", "right"] : ["top", "bottom", "left", "right"],
+    [readerColumn],
+  )
   const {
     isDragging,
     setNodeRef,
     setHandleRef,
     OverlayContainer,
-  } = useSortable({ id })
+  } = useSortable({ id, allowedEdges })
 
   useEffect(() => {
     if (OverlayContainer) {
-      OverlayContainer!.className += $(`bg-base`, !isiOS() && "rounded-2xl")
+      OverlayContainer.classList.add("bg-base")
+      if (!isiOS()) OverlayContainer.classList.add("rounded-2xl")
     }
   }, [OverlayContainer])
 
@@ -321,6 +334,7 @@ function SortableCardWrapper({ id, order, readerColumn, readerState, waitForBatc
         readerColumn={readerColumn}
         readerState={readerState}
         waitForBatch={waitForBatch}
+        managedByBatch={managedByBatch}
         deferRender={deferRender}
         isDragging={isDragging}
         setHandleRef={setHandleRef}

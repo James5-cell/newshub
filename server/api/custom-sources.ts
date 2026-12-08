@@ -15,7 +15,6 @@ export default defineEventHandler(async () => {
       name: s.name,
       subdomain: s.subdomain,
       provider: s.provider,
-      feed_url: s.feed_url,
       type: s.type || undefined,
       column: s.column_id,
       color: s.color || "blue",

@@ -94,8 +94,12 @@ function addCustomSourcesToBuckets(
   buckets: CategoryBuckets,
   meta: Record<string, any>,
   customSources: CustomSource[],
+  overrideMap: Map<string, SourceOverride>,
 ) {
   customSources.forEach((s) => {
+    const ov = overrideMap.get(s.id)
+    if (ov?.is_hidden === 1 || ov?.is_deleted === 1) return
+
     const item: BucketItem = { id: s.id, weight: s.priority_weight ?? 0, name: s.name }
     buckets.more.push(item)
 
@@ -136,7 +140,7 @@ export default defineEventHandler(async (event) => {
   const meta: Record<string, any> = {}
 
   addStaticSourcesToBuckets(buckets, meta, overrideMap)
-  addCustomSourcesToBuckets(buckets, meta, customSources)
+  addCustomSourcesToBuckets(buckets, meta, customSources, overrideMap)
 
   const categories = {
     more: sortBucket(buckets.more),
@@ -145,8 +149,8 @@ export default defineEventHandler(async (event) => {
     realtime: sortBucket(buckets.realtime),
   }
 
-  // We set cache headers for performance, but no-cache for browser to allow instant updates
-  setHeader(event, "Cache-Control", "no-cache")
+  // Allow Cloudflare edge caching briefly while browsers revalidate for fresh admin updates.
+  setHeader(event, "Cache-Control", "public, max-age=0, s-maxage=30, stale-while-revalidate=60")
 
   return {
     categories,

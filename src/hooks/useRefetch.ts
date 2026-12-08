@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react"
 import type { RefreshResponse, SourceID } from "@shared/types"
 import { MAX_REFRESH_SOURCES } from "@shared/refresh-policy"
 import { myFetch } from "~/utils"
-import { applySourceResponses } from "~/utils/refresh"
+import { applySourceResponses, toTimestampMs } from "~/utils/refresh"
 import { cacheSources } from "~/utils/data"
 
 const refreshStateAtom = atom<{ pending: boolean, rateLimit?: RefreshResponse["rateLimit"] }>({ pending: false })
@@ -29,7 +29,7 @@ export function useRefetch() {
       throw new Error("刷新过于频繁，请稍后重试")
     }
     const ids = [...new Set(sources)]
-      .sort((a, b) => Number(cacheSources.get(a)?.updatedTime ?? 0) - Number(cacheSources.get(b)?.updatedTime ?? 0))
+      .sort((a, b) => toTimestampMs(cacheSources.get(a)?.updatedTime) - toTimestampMs(cacheSources.get(b)?.updatedTime))
       .slice(0, MAX_REFRESH_SOURCES)
     if (!ids.length) throw new Error("当前没有可刷新的板块")
     setState(previous => ({ ...previous, pending: true }))

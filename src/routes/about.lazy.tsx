@@ -17,7 +17,7 @@ function AboutComponent() {
       "@type": "Organization",
       "name": "postsoma-2050 NewsHub",
       "url": "https://news.postsoma-2050.com/",
-      "logo": "https://news.postsoma-2050.com/icon-512.png"
+      "logo": "https://news.postsoma-2050.com/icon-512x512.png"
     },
     "breadcrumb": {
       "@type": "BreadcrumbList",

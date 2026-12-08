@@ -1,4 +1,5 @@
 import type { NewsItem } from "@shared/types"
+import { fetchFeed } from "#/utils/feed-fetch"
 
 /**
  * 動態 Buzzing 爬蟲工廠函數
@@ -9,8 +10,13 @@ import type { NewsItem } from "@shared/types"
  * 由 /api/s 在 runtime 根據 DB 記錄動態調用。
  */
 export function createBuzzingGetter(subdomain: string) {
-  return async (): Promise<NewsItem[]> => {
-    const url = `https://${subdomain}.buzzing.cc/feed.json`
+  return async (context?: { signal?: AbortSignal }): Promise<NewsItem[]> => {
+    const cleanSubdomain = subdomain.trim().toLowerCase()
+    if (!/^[a-z0-9-]+$/.test(cleanSubdomain)) {
+      throw new Error(`Invalid buzzing subdomain: ${subdomain}`)
+    }
+    const url = `https://${cleanSubdomain}.buzzing.cc/feed.json`
+    const raw = await fetchFeed(url, context?.signal)
     const data: {
       title?: string
       items: {
@@ -20,10 +26,10 @@ export function createBuzzingGetter(subdomain: string) {
         date_published?: string
         _original_published?: string
       }[]
-    } = await myFetch(url)
+    } = JSON.parse(raw)
 
     if (!data?.items?.length) {
-      throw new Error(`Cannot fetch buzzing data for subdomain: ${subdomain}`)
+      throw new Error(`Cannot fetch buzzing data for subdomain: ${cleanSubdomain}`)
     }
 
     return data.items.slice(0, 30).map(item => ({

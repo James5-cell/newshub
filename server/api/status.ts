@@ -1,6 +1,8 @@
+import { createError, defineEventHandler, setHeader } from "h3"
 import { sources } from "@shared/sources"
 import { getSourceStatusTable, getUserRefreshLimitsTable } from "#/database/status"
-import { getCustomSourceTable } from "#/database/source-config"
+import { getCustomSourceTable, getOverrideTable } from "#/database/source-config"
+import { isAdminUser } from "#/utils/admin-auth"
 
 export default defineEventHandler(async (event) => {
   try {
@@ -9,61 +11,59 @@ export default defineEventHandler(async (event) => {
       throw new Error("Cannot load source status table")
     }
 
-    const statuses = await statusTable.getAll()
-    const statusMap = new Map(statuses.map(s => [s.id, s]))
+    const admin = isAdminUser(event.context.user)
+    setHeader(event, "Cache-Control", "private, no-store")
 
-    // Retrieve all active source IDs to ensure we return all of them
-    const staticIds = Object.keys(sources)
-    
-    const customTable = await getCustomSourceTable()
+    const [statuses, customTable, overrideTable] = await Promise.all([
+      statusTable.getAll(),
+      getCustomSourceTable(),
+      getOverrideTable(),
+    ])
+    const statusMap = new Map(statuses.map(s => [s.id, s]))
+    const hidden = new Set(overrideTable ? await overrideTable.getHidden() : [])
+
+    // Retrieve all active canonical source IDs (skipping redirect aliases and hidden sources).
+    const staticIds = Object.entries(sources)
+      .filter(([id, source]) => !source.redirect && !hidden.has(id))
+      .map(([id]) => id)
+
     const customSources = customTable ? await customTable.getActive() : []
-    const customIds = customSources.map(cs => cs.id)
-    
+    const customIds = customSources.map(cs => cs.id).filter(id => !hidden.has(id))
+
     const allIds = Array.from(new Set([...staticIds, ...customIds]))
 
-    const result = allIds.map(id => {
+    const result = allIds.map((id) => {
       const dbStatus = statusMap.get(id)
       return {
         id,
         last_attempt_at: dbStatus?.last_attempt_at ?? 0,
         last_success_at: dbStatus?.last_success_at ?? 0,
-        status: dbStatus?.status ?? 'unknown',
-        error_message: dbStatus?.error_message ?? ''
+        status: dbStatus?.status ?? "unknown",
+        error_message: admin ? (dbStatus?.error_message ?? "") : "",
       }
     })
 
     let userLimit = null
-    const user = event.context.user
-    if (user && user.id) {
+    if (admin && event.context.user?.id) {
       const limitsTable = await getUserRefreshLimitsTable()
       if (limitsTable) {
-        const limitInfo = await limitsTable.get(user.id)
-        if (limitInfo) {
-          userLimit = {
-            count: limitInfo.count,
-            limit: 50,
-            resetAt: limitInfo.reset_at
-          }
-        } else {
-          userLimit = {
-            count: 0,
-            limit: 50,
-            resetAt: 0
-          }
-        }
+        const limitInfo = await limitsTable.get(event.context.user.id)
+        userLimit = limitInfo
+          ? { count: limitInfo.count, limit: 50, resetAt: limitInfo.reset_at }
+          : { count: 0, limit: 50, resetAt: 0 }
       }
     }
 
     return {
       status: "success",
       data: result,
-      userLimit
+      userLimit,
     }
-  } catch (err: any) {
+  } catch (err) {
     logger.error("Failed to fetch source status:", err)
     throw createError({
       statusCode: 500,
-      message: err.message || "Internal Server Error"
+      message: "Internal Server Error",
     })
   }
 })

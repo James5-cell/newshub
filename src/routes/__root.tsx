@@ -1,8 +1,6 @@
 import "~/styles/globals.css"
 import "virtual:uno.css"
 import { CatchBoundary, Navigate, Outlet, createRootRouteWithContext } from "@tanstack/react-router"
-import { TanStackRouterDevtools } from "@tanstack/router-devtools"
-import { ReactQueryDevtools } from "@tanstack/react-query-devtools"
 import type { QueryClient } from "@tanstack/react-query"
 import { isMobile } from "react-device-detect"
 import { Suspense, lazy } from "react"
@@ -16,6 +14,12 @@ import { useMascotVisibility } from "~/hooks/useMascotVisibility"
 import { PostSomaAnalytics } from "~/components/analytics/PostSomaAnalytics"
 
 const NewsNowMascot = lazy(() => import("~/components/mascot").then(module => ({ default: module.NewsNowMascot })))
+const ReactQueryDevtools = import.meta.env.DEV
+  ? lazy(() => import("@tanstack/react-query-devtools").then(m => ({ default: m.ReactQueryDevtools })))
+  : null
+const TanStackRouterDevtools = import.meta.env.DEV
+  ? lazy(() => import("@tanstack/router-devtools").then(m => ({ default: m.TanStackRouterDevtools })))
+  : null
 
 export const Route = createRootRouteWithContext<{
   queryClient: QueryClient
@@ -81,11 +85,11 @@ function RootComponent() {
         </CatchBoundary>
       )}
       <PostSomaAnalytics />
-      {import.meta.env.DEV && (
-        <>
+      {import.meta.env.DEV && ReactQueryDevtools && TanStackRouterDevtools && (
+        <Suspense>
           <ReactQueryDevtools buttonPosition="bottom-left" />
           <TanStackRouterDevtools position="bottom-right" />
-        </>
+        </Suspense>
       )}
     </>
   )

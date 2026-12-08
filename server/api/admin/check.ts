@@ -1,4 +1,4 @@
-import { defineEventHandler } from "h3"
+import { defineEventHandler, setHeader } from "h3"
 import { isAdminUser } from "#/utils/admin-auth"
 
 /**
@@ -8,6 +8,7 @@ import { isAdminUser } from "#/utils/admin-auth"
  * GET /api/admin/check → { isAdmin: boolean }
  */
 export default defineEventHandler(async (event) => {
+  setHeader(event, "Cache-Control", "no-store")
   return {
     isAdmin: isAdminUser(event.context.user),
   }

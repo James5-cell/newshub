@@ -52,7 +52,7 @@ function buildDirectFeedResponse(targetUrl: string, isRssHub: boolean, note?: st
 
 function tryResolveUrl(href: string, baseUrl: string): string | null {
   try {
-    return new URL(href, baseUrl).toString()
+    return validateFeedURL(new URL(href, baseUrl).toString())
   } catch {
     return null
   }

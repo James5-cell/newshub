@@ -19,11 +19,13 @@ export function useSourceOverrides() {
       try {
         const cached = safeStorage.getItem(LOCAL_STORAGE_CACHE_KEY)
         if (cached) {
-          return JSON.parse(cached) as string[]
+          const parsed = JSON.parse(cached)
+          if (Array.isArray(parsed)) return parsed as string[]
         }
       } catch { }
       return undefined
     },
+    initialDataUpdatedAt: 0,
     staleTime: 1000 * 60 * 5, // 5 minutes cache
     retry: 1,
   })

@@ -1,4 +1,6 @@
 import { safeStorage } from "@shared/storage"
+import { sources } from "@shared/sources"
+import type { SourceID } from "@shared/types"
 import { useQuery } from "@tanstack/react-query"
 import { useAtomValue, useSetAtom } from "jotai"
 import { useEffect } from "react"
@@ -77,10 +79,15 @@ export function useReconcileFocus() {
   useEffect(() => {
     if (!confirmed || !data?.categories?.more || !focus.length) return
     const valid = new Set(data.categories.more)
-    if (focus.every(id => valid.has(id))) return
-    setMetadata(prev => {
-      const remaining = prev.data.focus.filter(id => valid.has(id))
-      if (remaining.length === prev.data.focus.length) return prev
+    const canonicalized = Array.from(new Set(
+      focus.map(id => (sources[id]?.redirect ?? id) as SourceID).filter(id => valid.has(id)),
+    ))
+    if (canonicalized.length === focus.length && canonicalized.every((id, i) => id === focus[i])) return
+    setMetadata((prev) => {
+      const remaining = Array.from(new Set(
+        prev.data.focus.map(id => (sources[id]?.redirect ?? id) as SourceID).filter(id => valid.has(id)),
+      ))
+      if (remaining.length === prev.data.focus.length && remaining.every((id, i) => id === prev.data.focus[i])) return prev
       return {
         ...prev,
         updatedTime: Math.max(Date.now(), prev.updatedTime + 1),

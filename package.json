@@ -21,7 +21,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.app.json",
     "release": "bumpp",
     "prepare": "simple-git-hooks",
-    "log": "wrangler pages deployment tail --project-name newsnow",
+    "log": "wrangler pages deployment tail --project-name newshub",
     "test": "vitest -c vitest.config.ts"
   },
   "dependencies": {
@@ -32,7 +32,7 @@
     "@iconify-json/si": "^1.2.17",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@radix-ui/react-dialog": "1.1.13",
-    "@tanstack/react-query-devtools": "^5.91.3",
+    "@tanstack/react-query": "^5.90.21",
     "@tanstack/react-router": "^1.163.2",
     "@unocss/reset": "^66.6.2",
     "ahooks": "^3.9.6",
@@ -67,7 +67,7 @@
     "@napi-rs/pinyin": "^1.7.7",
     "@ourongxing/eslint-config": "3.2.3-beta.6",
     "@rollup/pluginutils": "^5.3.0",
-    "@tanstack/react-query": "^5.90.21",
+    "@tanstack/react-query-devtools": "^5.91.3",
     "@tanstack/router-devtools": "^1.163.2",
     "@tanstack/router-plugin": "^1.163.2",
     "@types/md5": "^2.3.6",

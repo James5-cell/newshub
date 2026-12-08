@@ -18,7 +18,12 @@ const PUBLIC_API_PATHS = [
 ]
 const AUTH_INSPECTED_PREFIXES = ["/api/s", "/api/me", "/api/admin", "/api/refresh", "/api/status"]
 const STRICT_AUTH_PREFIXES = ["/api/me", "/api/admin"]
+const STRICT_AUTH_EXEMPT_PATHS = new Set(["/api/me/logout"])
 const SAFE_METHODS = ["GET", "HEAD", "OPTIONS"]
+
+function matchesApiPrefix(pathname: string, prefix: string): boolean {
+  return pathname === prefix || pathname.startsWith(`${prefix}/`)
+}
 
 function handleDisabledLogin(event: H3Event, pathname: string) {
   event.context.disabledLogin = true
@@ -29,13 +34,19 @@ function handleDisabledLogin(event: H3Event, pathname: string) {
 
 async function verifyRequestSession(event: H3Event, url: URL) {
   const cookie = getCookie(event, "newshub_session")
-  const token = cookie || getHeader(event, "Authorization")?.replace(/Bearer\s*/, "")?.trim()
+  const token = cookie || getHeader(event, "Authorization")?.replace(/^Bearer\s+/i, "")?.trim()
   const origin = getHeader(event, "origin")
-  if (cookie && !SAFE_METHODS.includes(event.method) && origin && origin !== url.origin) {
-    throw createError({ statusCode: 403, message: "Cross-origin session request denied" })
+  const secFetchSite = getHeader(event, "sec-fetch-site")
+  if (cookie && !SAFE_METHODS.includes(event.method)) {
+    const originMismatch = Boolean(origin && origin !== url.origin)
+    const crossSiteFetch = Boolean(!origin && secFetchSite && secFetchSite !== "same-origin" && secFetchSite !== "none")
+    if (originMismatch || crossSiteFetch) {
+      throw createError({ statusCode: 403, message: "Cross-origin session request denied" })
+    }
   }
 
-  const requireAuth = STRICT_AUTH_PREFIXES.some(prefix => url.pathname.startsWith(prefix))
+  const requireAuth = STRICT_AUTH_PREFIXES.some(prefix => matchesApiPrefix(url.pathname, prefix))
+    && !STRICT_AUTH_EXEMPT_PATHS.has(url.pathname)
   if (!token) {
     if (requireAuth) throw createError({ statusCode: 401, message: "JWT verification failed" })
     return
@@ -43,9 +54,9 @@ async function verifyRequestSession(event: H3Event, url: URL) {
 
   try {
     const { payload } = await jwtVerify(token, new TextEncoder().encode(process.env.JWT_SECRET), { algorithms: ["HS256"] }) as {
-      payload?: { id: string, type: string, name?: string, avatar?: string }
+      payload?: { id?: string, type?: string, name?: string, avatar?: string, iss?: string }
     }
-    if (payload?.id) {
+    if (payload?.iss !== "newshub-oauth" && payload?.id && payload?.type) {
       event.context.user = {
         id: payload.id,
         type: payload.type,
@@ -56,6 +67,10 @@ async function verifyRequestSession(event: H3Event, url: URL) {
   } catch {
     if (requireAuth) throw createError({ statusCode: 401, message: "JWT verification failed" })
     logger.warn("JWT verification failed")
+  }
+
+  if (requireAuth && !event.context.user?.id) {
+    throw createError({ statusCode: 401, message: "JWT verification failed" })
   }
 }
 
@@ -68,7 +83,7 @@ export default defineEventHandler(async (event) => {
     return
   }
 
-  if (AUTH_INSPECTED_PREFIXES.some(prefix => url.pathname.startsWith(prefix))) {
+  if (AUTH_INSPECTED_PREFIXES.some(prefix => matchesApiPrefix(url.pathname, prefix))) {
     await verifyRequestSession(event, url)
   }
 })

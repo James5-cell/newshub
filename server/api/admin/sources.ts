@@ -1,5 +1,6 @@
-import { type H3Event, createError, defineEventHandler, getMethod, getQuery, readBody } from "h3"
+import { type H3Event, createError, defineEventHandler, getMethod, getQuery, readBody, setHeader } from "h3"
 import { sources } from "@shared/sources"
+import { sanitizeHttpUrl } from "@shared/url"
 import { validateFeedURL } from "#/utils/feed-url"
 import { getCustomSourceTable } from "#/database/source-config"
 import { assertAdmin } from "#/utils/admin-auth"
@@ -26,7 +27,11 @@ function slugifyName(text: string): string {
 function parseTagsJson(raw: unknown): string {
   if (!raw) return "[]"
   try {
-    return JSON.stringify(typeof raw === "string" ? JSON.parse(raw) : raw)
+    const parsed = typeof raw === "string" ? JSON.parse(raw) : raw
+    if (!Array.isArray(parsed)) return "[]"
+    return JSON.stringify(
+      parsed.filter((t): t is string => typeof t === "string").map(t => t.trim()).filter(Boolean).slice(0, 20),
+    )
   } catch {
     return "[]"
   }
@@ -60,6 +65,17 @@ function validateSourceBody(body: any, method: "POST" | "PUT"): void {
     } catch {
       throw createError({ statusCode: 400, message: "Invalid public feed URL" })
     }
+  }
+  if (body.home_url) {
+    const rawHome = body.home_url.trim()
+    const normalizedHome = rawHome.includes("://") || /^[a-z][a-z0-9+.-]*:/i.test(rawHome)
+      ? rawHome
+      : `https://${rawHome}`
+    const safeHome = sanitizeHttpUrl(normalizedHome)
+    if (!safeHome) {
+      throw createError({ statusCode: 400, message: "Invalid home_url" })
+    }
+    body.home_url = safeHome
   }
 }
 
@@ -111,6 +127,7 @@ function buildUpdateSourcePatch(body: any) {
 
 async function handleGetSources(event: H3Event) {
   assertAdmin(event)
+  setHeader(event, "Cache-Control", "no-store")
   const table = await getCustomSourceTable()
   if (!table) throw createError({ statusCode: 500, message: "Database unavailable" })
   return await table.getAll()
@@ -141,7 +158,13 @@ async function handleCreateOrUpdateSource(event: H3Event, method: "POST" | "PUT"
     return { success: true, id }
   }
 
-  if (!await table.getById(id)) throw createError({ statusCode: 404, message: "Source not found" })
+  const existing = await table.getById(id)
+  if (!existing) throw createError({ statusCode: 404, message: "Source not found" })
+  const mergedProvider = body.provider ?? existing.provider
+  const mergedSubdomain = body.subdomain ?? existing.subdomain
+  const mergedFeedUrl = body.feed_url ?? existing.feed_url
+  const mergedName = body.name ?? existing.name
+  validateCreateRequirements({ name: mergedName }, mergedProvider, mergedSubdomain, mergedFeedUrl)
   await table.update(id, buildUpdateSourcePatch(body))
   return { success: true, id }
 }

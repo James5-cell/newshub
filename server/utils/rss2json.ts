@@ -15,18 +15,28 @@ const PODCAST_EXTENSION_FIELDS = [
   "itunes:image",
 ] as const
 
-export async function rss2json(url: string): Promise<RSSInfo | undefined> {
+export async function rss2json(url: string, signal?: AbortSignal): Promise<RSSInfo | undefined> {
   if (!/^https?:\/\/[^\s$.?#].\S*/i.test(url)) return
 
-  const data = await fetchFeed(url)
+  const data = await fetchFeed(url, signal)
   return parseRSS(data)
 }
 
-function extractFeedLink(linkField: any): any {
-  if (Array.isArray(linkField)) {
-    return linkField.find((link: any) => !link.rel || link.rel === "alternate")?.href ?? ""
+function textOf(val: unknown): string {
+  if (typeof val === "string") return val
+  if (val && typeof val === "object" && typeof (val as any).$text === "string") {
+    return (val as any).$text
   }
-  return linkField?.href ?? linkField
+  return ""
+}
+
+function extractFeedLink(linkField: any): string {
+  if (Array.isArray(linkField)) {
+    const preferred = linkField.find((link: any) => typeof link === "string" || !link?.rel || link.rel === "alternate")
+    return extractFeedLink(preferred)
+  }
+  if (typeof linkField === "string") return linkField
+  return textOf(linkField?.href ?? linkField)
 }
 
 function extractChannelMeta(channel: any): RSSInfo & { category: any } {
@@ -37,9 +47,9 @@ function extractChannelMeta(channel: any): RSSInfo & { category: any } {
       : ""
 
   return {
-    title: channel.title ?? "",
-    description: channel.description ?? "",
-    link: channel.link?.href ? channel.link.href : channel.link,
+    title: textOf(channel.title),
+    description: textOf(channel.description),
+    link: extractFeedLink(channel.link),
     image,
     category: channel.category || [],
     updatedTime: channel.lastBuildDate ?? channel.updated,
@@ -58,14 +68,19 @@ function applyMediaAndPodcastFields(val: any, obj: Record<string, any>) {
     obj.enclosures.push(val["media:thumbnail"])
   }
   if (val["media:content"]) {
-    media.thumbnail = val["media:content"]
+    media.content = val["media:content"]
     obj.enclosures.push(val["media:content"])
   }
   if (val["media:group"]) {
     const group = val["media:group"]
-    if (group["media:title"]) obj.title = group["media:title"]
-    if (group["media:description"]) obj.description = group["media:description"]
-    if (group["media:thumbnail"]) obj.enclosures.push(group["media:thumbnail"].url)
+    if (group["media:title"]) obj.title = textOf(group["media:title"]) || obj.title
+    if (group["media:description"]) obj.description = textOf(group["media:description"]) || obj.description
+    if (group["media:thumbnail"]) {
+      const thumbs = Array.isArray(group["media:thumbnail"]) ? group["media:thumbnail"] : [group["media:thumbnail"]]
+      for (const thumb of thumbs) {
+        if (thumb?.url) obj.enclosures.push(thumb.url)
+      }
+    }
     if (group["media:content"]) obj.enclosures.push(group["media:content"])
   }
   obj.media = media
@@ -73,14 +88,14 @@ function applyMediaAndPodcastFields(val: any, obj: Record<string, any>) {
 
 function parseRSSItem(val: any) {
   const obj: Record<string, any> = {
-    id: typeof val.guid === "string" ? val.guid : val.guid?.$text ?? val.id,
-    title: val.title?.$text ? val.title.$text : val.title,
-    description: val.summary?.$text ? val.summary.$text : val.description,
+    id: textOf(val.guid) || textOf(val.id) || undefined,
+    title: textOf(val.title),
+    description: textOf(val.summary) || textOf(val.description),
     link: extractFeedLink(val.link),
-    author: val.author?.name ? val.author.name : val["dc:creator"],
-    created: val.pubDate ?? val.published ?? val.created ?? val.updated,
+    author: val.author?.name ? textOf(val.author.name) : textOf(val["dc:creator"]) || undefined,
+    created: val.pubDate || val.published || val.created || val.updated,
     category: val.category || [],
-    content: val.content?.$text ? val.content.$text : val["content:encoded"],
+    content: textOf(val.content) || textOf(val["content:encoded"]),
     enclosures: val.enclosure ? (Array.isArray(val.enclosure) ? val.enclosure : [val.enclosure]) : [],
   }
 
@@ -90,12 +105,14 @@ function parseRSSItem(val: any) {
 
 export function parseRSS(data: string): RSSInfo {
   if (data.length > 512 * 1024) throw new Error("RSS feed exceeds size limit")
-  if (/<!DOCTYPE|<!ENTITY/i.test(data)) throw new Error("RSS document declarations are not supported")
+  const withoutCdata = data.replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, "")
+  if (/<!DOCTYPE|<!ENTITY/i.test(withoutCdata)) throw new Error("RSS document declarations are not supported")
 
   const xml = new XMLParser({
     attributeNamePrefix: "",
     textNodeName: "$text",
     ignoreAttributes: false,
+    parseTagValue: false,
   })
 
   const result = xml.parse(data)

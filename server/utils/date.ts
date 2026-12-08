@@ -17,8 +17,13 @@ dayjs.extend(weekday)
  * 传入任意时区的时间（不携带时区），转换为 UTC 时间
  */
 export function tranformToUTC(date: string, format?: string, timezone: string = "Asia/Shanghai"): number {
-  if (!format) return dayjs.tz(date, timezone).valueOf()
-  return dayjs.tz(date, format, timezone).valueOf()
+  if (!date || typeof date !== "string") return Number.NaN
+  try {
+    const parsed = format ? dayjs.tz(date, format, timezone) : dayjs.tz(date, timezone)
+    return parsed.isValid() ? parsed.valueOf() : Number.NaN
+  } catch {
+    return Number.NaN
+  }
 }
 
 // cloudflare 里 dayjs() 结果为 0，不能放在 top
@@ -66,11 +71,11 @@ function words() {
     },
     {
       startAt: dayjs().add(1, "days"),
-      regExp: /^(?:明[天日]|y(?:ester)?day?)(.*)/,
+      regExp: /^(?:明[天日]|t(?:omorrow)?)(.*)/,
     },
     {
       startAt: dayjs().add(2, "days"),
-      regExp: /^(?:[后後][天日]|(?:the)?d(?:ay)?a(?:fter)?t(?:omrrow)?)(.*)/,
+      regExp: /^(?:[后後][天日]|(?:the)?d(?:ay)?a(?:fter)?t(?:omorrow)?)(.*)/,
     },
   ]
 }
@@ -130,7 +135,7 @@ function toDurations(matches: string[]) {
 
   let p = 0
   for (const m of matches) {
-    for (; p <= patternSize; p++) {
+    for (; p < patternSize; p++) {
       const match = patterns[p].regExp.exec(m)
       if (match) {
         durations[patterns[p].unit] = match[1]
@@ -165,7 +170,7 @@ export function parseRelativeDate(date: string, timezone: string = "UTC") {
       if (beforeMatches) {
         matches.push(beforeMatches[1])
         // duration 这个插件有 bug，他会重新实现 subtract 这个方法，并且不会处理 weeks。用 ms 就可以调用默认的方法
-        return dayjs().subtract(dayjs.duration(toDurations(matches))).toDate()
+        return dayjs().subtract(dayjs.duration(toDurations(matches)).asMilliseconds(), "ms").toDate()
       }
 
       // 若最后的时间单元含有 `后`、`以后`、`之后` 等标识字段，加上相应的时间长度
@@ -214,7 +219,7 @@ export function parseRelativeDate(date: string, timezone: string = "UTC") {
       if (wordMatches) {
         // The default parser of dayjs() can parse '8:00 pm' but not '8:00pm'
         // so we need to insert a space in between
-        return dayjs.tz(`${w.startAt.add(offset).format("YYYY-MM-DD")} ${/a|pm$/.test(wordMatches[1]) ? wordMatches[1].replace(/a|pm/, " $&") : wordMatches[1]}`, timezone).toDate()
+        return dayjs.tz(`${w.startAt.add(offset).format("YYYY-MM-DD")} ${/[ap]m$/.test(wordMatches[1]) ? wordMatches[1].replace(/([ap]m)$/, " $1") : wordMatches[1]}`, timezone).toDate()
       }
     }
   }

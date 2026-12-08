@@ -10,13 +10,13 @@ export function defineSource(source: SourceGetter | R): SourceGetter | R {
 }
 
 export function defineRSSSource(url: string, option?: SourceOption): SourceGetter {
-  return async () => {
-    const data = await rss2json(url)
+  return async (context) => {
+    const data = await rss2json(url, context?.signal)
     if (!data?.items.length) throw new Error("Cannot fetch rss data")
     return data.items.map(item => ({
       title: item.title,
       url: item.link,
-      id: item.link,
+      id: item.id || item.link,
       pubDate: !option?.hiddenDate ? item.created : undefined,
     }))
   }
@@ -24,8 +24,8 @@ export function defineRSSSource(url: string, option?: SourceOption): SourceGette
 
 export function proxySource(proxyUrl: string, source: SourceGetter) {
   return process.env.CF_PAGES
-    ? defineSource(async () => {
-        const data = await myFetch(proxyUrl)
+    ? defineSource(async (context) => {
+        const data = await myFetch(proxyUrl, { signal: context?.signal })
         return data.items
       })
     : source

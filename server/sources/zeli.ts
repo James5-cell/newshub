@@ -10,7 +10,7 @@ export default defineSource(async (context) => {
     throw new TypeError("Invalid Zeli digest response")
   }
 
-  const sections = markdown.split(/\r?\n(?=## \d+\.\s+)/).slice(1)
+  const sections = markdown.split(/(?:^|\r?\n)(?=## \d+\.\s)/).filter(section => /^## \d+\.\s/.test(section))
   const items: NewsItem[] = []
 
   for (const section of sections) {

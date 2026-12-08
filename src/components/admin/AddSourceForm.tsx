@@ -91,12 +91,16 @@ export function AddSourceForm({ onSubmit, onCancelEdit, editingSource, isLoading
     if (submitDisabled) return
 
     const parsedTags = normalizeCommaTags(tags)
+    const rawInput = inputUrl.trim()
+    const normalizedInput = rawInput
+      ? (/^https?:\/\//i.test(rawInput) ? rawInput : `https://${rawInput}`)
+      : ""
     onSubmit({
       name: name.trim(),
       provider,
       feed_url: feedUrl.trim(),
       subdomain: subdomain.trim(),
-      home_url: homeUrl.trim() || (provider === "buzzing" ? `https://${subdomain.trim()}.buzzing.cc/` : inputUrl.trim()),
+      home_url: homeUrl.trim() || (provider === "buzzing" ? `https://${subdomain.trim()}.buzzing.cc/` : normalizedInput),
       type,
       column_id: columnId,
       color,

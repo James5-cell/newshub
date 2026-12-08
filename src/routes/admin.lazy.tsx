@@ -77,11 +77,11 @@ function AdminPage() {
     },
   })
 
-  const [updatingDynamicId, setUpdatingDynamicId] = useState<string | null>(null)
+  const [updatingDynamicIds, setUpdatingDynamicIds] = useState<Set<string>>(() => new Set())
 
   const updateMutation = useMutation({
     mutationFn: async (body: Record<string, any>) => {
-      setUpdatingDynamicId(body.id)
+      setUpdatingDynamicIds(prev => new Set(prev).add(body.id))
       return await myFetch("/admin/sources", {
         method: "PUT",
         headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
@@ -98,15 +98,21 @@ function AdminPage() {
         queryClient.invalidateQueries({ queryKey: ["custom-sources"] })
       }
       queryClient.setQueryData(["admin-sources"], (old: AdminSource[] | undefined) =>
-        old ? old.map(s => s.id === variables.id ? { ...s, ...variables } : s) : [],
+        old ? old.map(s => s.id === variables.id ? { ...s, ...variables } : s) : old,
       )
+      queryClient.invalidateQueries({ queryKey: ["admin-sources"] })
       invalidateCategoryQueries()
     },
     onError: (err: any) => {
       toaster(err.message || "更新自訂來源失敗", { type: "error" })
     },
-    onSettled: () => {
-      setUpdatingDynamicId(null)
+    onSettled: (_, __, variables) => {
+      setUpdatingDynamicIds((prev) => {
+        if (!prev.has(variables.id)) return prev
+        const next = new Set(prev)
+        next.delete(variables.id)
+        return next
+      })
     },
   })
 
@@ -299,7 +305,7 @@ function AdminPage() {
                     deleteMutation.mutate(source.id)
                   }
                 }}
-                isUpdating={formSaving || updatingDynamicId === source.id}
+                isUpdating={formSaving || updatingDynamicIds.has(source.id)}
               />
             ))}
           </div>

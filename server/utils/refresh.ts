@@ -3,6 +3,7 @@ import type { NewsItem, SourceID, SourceResponse } from "@shared/types"
 import { createError } from "h3"
 import { sources } from "@shared/sources"
 import { FAILED_REFRESH_BACKOFF, REFRESH_BATCH_SIZE, REFRESH_LEASE_MS, SOURCE_FETCH_TIMEOUT, getRefreshInterval } from "@shared/refresh-policy"
+import { sanitizeHttpUrl } from "@shared/url"
 import { randomUUID } from "uncrypto"
 import { createRSSGetter } from "./rss-source"
 import { getters } from "#/getters"
@@ -123,12 +124,38 @@ async function fetchSourceWithTimeout(id: string, getter: SourceGetter): Promise
       }),
     ])
     const seen = new Set<string>()
-    const items = rawItems.filter((item) => {
-      const key = String(item.id ?? item.url ?? "")
-      if (!key || seen.has(key)) return false
+    const items: NewsItem[] = []
+    for (const item of rawItems) {
+      const safeUrl = sanitizeHttpUrl(item.url)
+      if (!safeUrl) continue
+      const key = String(item.id || safeUrl)
+      if (!key || seen.has(key)) continue
       seen.add(key)
-      return true
-    }).slice(0, 30)
+
+      const safeMobileUrl = item.mobileUrl ? sanitizeHttpUrl(item.mobileUrl) || undefined : undefined
+      let safeExtra = item.extra
+      if (item.extra?.icon) {
+        const iconUrl = typeof item.extra.icon === "string" ? item.extra.icon : item.extra.icon.url
+        const sanitizedIcon = sanitizeHttpUrl(iconUrl)
+        if (!sanitizedIcon) {
+          const { icon: _ignored, ...rest } = item.extra
+          safeExtra = Object.keys(rest).length ? rest : undefined
+        } else if (typeof item.extra.icon === "string") {
+          safeExtra = { ...item.extra, icon: sanitizedIcon }
+        } else {
+          safeExtra = { ...item.extra, icon: { ...item.extra.icon, url: sanitizedIcon } }
+        }
+      }
+
+      items.push({
+        ...item,
+        id: item.id || key,
+        url: safeUrl,
+        ...(safeMobileUrl ? { mobileUrl: safeMobileUrl } : { mobileUrl: undefined }),
+        ...(safeExtra !== item.extra ? { extra: safeExtra } : {}),
+      })
+      if (items.length >= 30) break
+    }
     if (!items.length) throw new Error(`Scraped data is empty for source ${id}`)
     return items
   } finally {
@@ -157,47 +184,69 @@ async function recordRefreshFailure(
 
 const inflightRefreshes = new Map<string, Promise<SourceResponse>>()
 
-// Fast in-instance deduplication, backed by an atomic D1 lease across instances.
-export function refreshSource(id: string, options: { force?: boolean, definition?: RefreshDefinition } = {}): Promise<SourceResponse> {
-  // Worker requests must not await another request's pending network I/O.
-  if (process.env.CF_PAGES || "WebSocketPair" in globalThis) return refreshSharedSource(id, options)
-  const inflight = inflightRefreshes.get(id)
-  if (inflight) return inflight
-  const promise = refreshSharedSource(id, options).finally(() => inflightRefreshes.delete(id))
-  inflightRefreshes.set(id, promise)
-  return promise
+interface RefreshSourceOptions {
+  force?: boolean
+  definition?: RefreshDefinition
+  beforeRefresh?: () => Promise<void>
 }
 
-async function refreshSharedSource(id: string, options: { force?: boolean, definition?: RefreshDefinition }): Promise<SourceResponse> {
+// Fast in-instance deduplication, backed by an atomic D1 lease across instances.
+export async function refreshSource(id: string, options: RefreshSourceOptions = {}): Promise<SourceResponse> {
   const definition = options.definition ?? (await getRefreshDefinitions([id]))[0]
   if (!definition) throw createError({ statusCode: 404, message: "来源不存在或已停用" })
-  id = definition.id
+  const canonicalId = definition.id
+
   const cacheTable = await getCacheTable()
   if (!cacheTable) throw createError({ statusCode: 503, message: "共享缓存暂时不可用，请稍后重试" })
-  let cache = await cacheTable.get(id)
+  const cache = await cacheTable.get(canonicalId)
   const now = Date.now()
-  const freshHit = checkFreshCache(id, cache, definition.interval, now, options.force)
+  const freshHit = checkFreshCache(canonicalId, cache, definition.interval, now, options.force)
   if (freshHit) return freshHit
 
   const statusTable = await getSourceStatusTable()
   if (!statusTable) throw createError({ statusCode: 503, message: "更新状态暂时不可用，请稍后重试" })
-  const backoffHit = checkFailureBackoff(id, cache, await statusTable.get(id), now, options.force)
+  const backoffHit = checkFailureBackoff(canonicalId, cache, await statusTable.get(canonicalId), now, options.force)
   if (backoffHit) return backoffHit
 
+  // Run caller-specific checks (such as per-IP rate limiting) before joining shared inflight work.
+  if (options.beforeRefresh) await options.beforeRefresh()
+
+  // Worker requests must not await another request's pending network I/O.
+  if (process.env.CF_PAGES || "WebSocketPair" in globalThis || options.force) {
+    return runSharedScrape(canonicalId, definition, cacheTable, statusTable, cache, options.force)
+  }
+  const inflight = inflightRefreshes.get(canonicalId)
+  if (inflight) return inflight
+  const promise = runSharedScrape(canonicalId, definition, cacheTable, statusTable, cache, options.force)
+    .finally(() => inflightRefreshes.delete(canonicalId))
+  inflightRefreshes.set(canonicalId, promise)
+  return promise
+}
+
+async function runSharedScrape(
+  id: string,
+  definition: RefreshDefinition,
+  cacheTable: NonNullable<Awaited<ReturnType<typeof getCacheTable>>>,
+  statusTable: NonNullable<Awaited<ReturnType<typeof getSourceStatusTable>>>,
+  initialCache: CacheInfo | undefined,
+  force?: boolean,
+): Promise<SourceResponse> {
+  let cache = initialCache
   const control = await getRefreshControl()
   const token = randomUUID()
-  if (!await control.acquire(id, token, now, REFRESH_LEASE_MS)) {
-    if (cache) return buildCachedResponse(id, cache, "stale", now + REFRESH_LEASE_MS)
+  const leaseNow = Date.now()
+  if (!await control.acquire(id, token, leaseNow, REFRESH_LEASE_MS)) {
+    if (cache) return buildCachedResponse(id, cache, "stale", leaseNow + REFRESH_LEASE_MS)
     throw createError({ statusCode: 503, message: "此来源正在更新，请稍后重试" })
   }
   try {
     // Another instance may have finished between our first cache read and lease.
     cache = await cacheTable.get(id)
-    const postLeaseHit = checkFreshCache(id, cache, definition.interval, Date.now(), options.force)
+    const postLeaseHit = checkFreshCache(id, cache, definition.interval, Date.now(), force)
     if (postLeaseHit) return postLeaseHit
     // Recheck failure cooldown after acquiring, for the same race on failures.
     const latestStatus = await statusTable.get(id)
-    const postLeaseBackoff = checkFailureBackoff(id, cache, latestStatus, Date.now(), options.force)
+    const postLeaseBackoff = checkFailureBackoff(id, cache, latestStatus, Date.now(), force)
     if (postLeaseBackoff) return postLeaseBackoff
     try {
       const items = await fetchSourceWithTimeout(id, definition.getter)
@@ -210,12 +259,12 @@ async function refreshSharedSource(id: string, options: { force?: boolean, defin
       throw createError({ statusCode: 502, message: "此来源更新失败，请稍后重试" })
     }
   } finally {
-    await control.release(id, token)
+    await control.release(id, token).catch(err => logger.warn(`Failed to release refresh lease for ${id}:`, err))
   }
 }
 
-export async function refreshSourceBatch(ids: string[]) {
-  const definitions = await getRefreshDefinitions(ids)
+export async function refreshSourceBatch(ids: string[], preloadedDefinitions?: RefreshDefinition[]) {
+  const definitions = preloadedDefinitions ?? await getRefreshDefinitions(ids)
   if (!definitions.length) throw createError({ statusCode: 404, message: "没有可更新的来源" })
   const cacheTable = await getCacheTable()
   if (!cacheTable) throw createError({ statusCode: 503, message: "共享缓存暂时不可用，请稍后重试" })
@@ -228,10 +277,31 @@ export async function refreshSourceBatch(ids: string[]) {
     (caches.get(source.id)?.updated ?? 0) + source.interval,
     statuses.get(source.id)?.status === "failed" ? statuses.get(source.id)!.last_attempt_at + FAILED_REFRESH_BACKOFF : 0,
   )
-  // Oldest eligible sources first, so a failing source cannot monopolize a batch.
+  // Partition healthy vs failing due sources so chronically broken sources cannot starve healthy feeds.
   const due = definitions.filter(source => now >= nextRefreshAt(source))
+  const healthyDue = due
+    .filter(source => statuses.get(source.id)?.status !== "failed")
     .sort((a, b) => (caches.get(a.id)?.updated ?? 0) - (caches.get(b.id)?.updated ?? 0))
-  const selected = due.slice(0, REFRESH_BATCH_SIZE)
+  const failingDue = due
+    .filter(source => statuses.get(source.id)?.status === "failed")
+    .sort((a, b) => (statuses.get(a.id)?.last_attempt_at ?? 0) - (statuses.get(b.id)?.last_attempt_at ?? 0))
+
+  const selected: RefreshDefinition[] = healthyDue.length > 0
+    ? [
+        ...healthyDue.slice(0, Math.max(REFRESH_BATCH_SIZE - (failingDue.length > 0 ? 1 : 0), 1)),
+        ...failingDue.slice(0, 1),
+      ].slice(0, REFRESH_BATCH_SIZE)
+    : failingDue.slice(0, REFRESH_BATCH_SIZE)
+  if (selected.length < REFRESH_BATCH_SIZE && healthyDue.length > selected.length) {
+    const selectedIds = new Set(selected.map(s => s.id))
+    for (const source of healthyDue) {
+      if (selected.length >= REFRESH_BATCH_SIZE) break
+      if (!selectedIds.has(source.id)) {
+        selected.push(source)
+        selectedIds.add(source.id)
+      }
+    }
+  }
   const responses = new Map<string, SourceResponse>()
   for (const source of definitions) {
     const cache = caches.get(source.id)

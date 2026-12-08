@@ -23,9 +23,13 @@ export class Cache {
 
   async set(key: string, value: NewsItem[]) {
     const now = Date.now()
-    await this.db.prepare(
-      `INSERT OR REPLACE INTO cache (id, data, updated) VALUES (?, ?, ?)`,
-    ).run(key, JSON.stringify(value), now)
+    await this.db.prepare(`
+      INSERT INTO cache (id, data, updated) VALUES (?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        data = excluded.data,
+        updated = excluded.updated
+      WHERE cache.updated <= excluded.updated
+    `).run(key, JSON.stringify(value), now)
     logger.success(`set ${key} cache`)
     return now
   }
@@ -33,11 +37,16 @@ export class Cache {
   async get(key: string): Promise<CacheInfo | undefined > {
     const row = (await this.db.prepare(`SELECT id, data, updated FROM cache WHERE id = ?`).get(key)) as CacheRow | undefined
     if (row) {
-      logger.success(`get ${key} cache`)
-      return {
-        id: row.id,
-        updated: row.updated,
-        items: JSON.parse(row.data),
+      try {
+        const items = JSON.parse(row.data) as NewsItem[]
+        logger.success(`get ${key} cache`)
+        return {
+          id: row.id,
+          updated: row.updated,
+          items,
+        }
+      } catch (e) {
+        logger.warn(`corrupt cache row for ${key}`, e)
       }
     }
   }
@@ -63,11 +72,19 @@ export class Cache {
      */
     if (rows?.length) {
       logger.success(`get entire (...) cache`)
-      return rows.map(row => ({
-        id: row.id,
-        updated: row.updated,
-        items: JSON.parse(row.data) as NewsItem[],
-      }))
+      const result: CacheInfo[] = []
+      for (const row of rows) {
+        try {
+          result.push({
+            id: row.id,
+            updated: row.updated,
+            items: JSON.parse(row.data) as NewsItem[],
+          })
+        } catch (e) {
+          logger.warn(`corrupt cache row in getEntire for ${row.id}`, e)
+        }
+      }
+      return result
     } else {
       return []
     }

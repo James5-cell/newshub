@@ -29,17 +29,28 @@ export class RefreshControl {
     await this.db.prepare(`DELETE FROM source_refresh_locks WHERE id = ? AND token = ?`).run(id, token)
   }
 
-  async consume(id: string, now: number, limit: number, windowMs: number) {
-    // The expiry index keeps anonymous identities bounded without a table scan.
+  async pruneExpired(now = Date.now()) {
     await this.db.prepare(`DELETE FROM public_refresh_limits WHERE reset_at <= ?`).run(now)
+  }
+
+  async consume(id: string, now: number, limit: number, windowMs: number) {
+    // Probabilistic pruning avoids a write-amplifying DELETE on every request.
+    if (Math.random() < 0.02) {
+      await this.pruneExpired(now).catch(() => {})
+    }
     const row = await this.db.prepare(`
       INSERT INTO public_refresh_limits (id, count, reset_at) VALUES (?, 1, ?)
-      ON CONFLICT(id) DO UPDATE SET count = public_refresh_limits.count + 1
-      WHERE public_refresh_limits.count < ?
+      ON CONFLICT(id) DO UPDATE SET
+        count = CASE WHEN public_refresh_limits.reset_at <= ? THEN 1 ELSE public_refresh_limits.count + 1 END,
+        reset_at = CASE WHEN public_refresh_limits.reset_at <= ? THEN excluded.reset_at ELSE public_refresh_limits.reset_at END
+      WHERE public_refresh_limits.reset_at <= ? OR public_refresh_limits.count < ?
       RETURNING count, reset_at
-    `).get(id, now + windowMs, limit) as { count: number, reset_at: number } | undefined
+    `).get(id, now + windowMs, now, now, now, limit) as { count: number, reset_at: number } | undefined
     if (row) return { allowed: true, count: row.count, limit, resetAt: row.reset_at }
-    const existing = await this.db.prepare(`SELECT count, reset_at FROM public_refresh_limits WHERE id = ?`).get(id) as { count: number, reset_at: number }
+    const existing = await this.db.prepare(`SELECT count, reset_at FROM public_refresh_limits WHERE id = ?`).get(id) as { count: number, reset_at: number } | undefined
+    if (!existing || existing.reset_at <= now) {
+      return { allowed: true, count: 1, limit, resetAt: now + windowMs }
+    }
     return { allowed: false, count: existing.count, limit, resetAt: existing.reset_at }
   }
 }

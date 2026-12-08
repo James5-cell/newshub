@@ -12,8 +12,7 @@ English | [简体中文](README.zh-CN.md) | [日本語](README.ja-JP.md)
 - Clean and elegant UI design for optimal reading experience
 - Real-time updates on trending news
 - GitHub OAuth login with data synchronization
-- 30-minute default cache duration (logged-in users can force refresh)
-- Adaptive scraping interval (minimum 2 minutes) based on source update frequency to optimize resource usage and prevent IP bans
+- Shared D1/SQLite cache with adaptive cooldowns (2 min for fast financial wires, 5+ min for other sources; admin-only force refresh)
 - support MCP server
 
 ```json
@@ -95,7 +94,7 @@ You can also set Environment Variables in `docker-compose.yml`.
 ## Development
 
 > [!Note]
-> Requires Node.js >= 20
+> Requires Node.js >= 22.12.0
 
 ```sh
 corepack enable
@@ -105,7 +104,7 @@ pnpm dev
 
 ### Adding Data Sources
 
-Refer to `shared/sources` and `server/sources` directories. The project provides complete type definitions and a clean architecture.
+Refer to `shared/pre-sources.ts` and `server/sources`. The project provides complete type definitions and a clean architecture.
 
 For detailed instructions on how to add new sources, see [CONTRIBUTING.md](CONTRIBUTING.md).
 

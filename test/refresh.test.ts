@@ -167,6 +167,43 @@ describe("shared source refresh", () => {
     expect(second.summary).toMatchObject({ refreshed: 2, cached: 3, deferred: 0 })
     expect(Object.values(getters).map(getter => getter.mock.calls.length)).toEqual([1, 1, 1, 1, 1])
   })
+
+  it("prevents repeatedly failing sources from starving healthy sources in a batch", async () => {
+    getters.weibo.mockRejectedValue(new Error("404"))
+    getters.zhihu.mockRejectedValue(new Error("404"))
+    getters.zaobao.mockRejectedValue(new Error("404"))
+    // Record failures for 3 broken sources
+    await refreshSourceBatch(["weibo", "zhihu", "zaobao"])
+    // Advance past failure backoff while coolapk & mktnews-flash are also due
+    vi.setSystemTime(now + FAILED_REFRESH_BACKOFF + 1000)
+    const res = await refreshSourceBatch(["weibo", "zhihu", "zaobao", "coolapk", "mktnews-flash"])
+    expect(res.summary.refreshed).toBe(2)
+    expect(getters.coolapk).toHaveBeenCalledTimes(1)
+    expect(getters["mktnews-flash"]).toHaveBeenCalledTimes(1)
+  })
+
+  it("drops unsafe non-http(s) URLs during source ingestion", async () => {
+    getters.weibo.mockResolvedValue([
+      { id: "bad", title: "XSS", url: "javascript:alert(1)" },
+      { id: "good", title: "Safe", url: "https://example.com/ok" },
+    ])
+    const res = await refreshSource("weibo")
+    expect(res.items).toHaveLength(1)
+    expect(res.items[0].id).toBe("good")
+  })
+
+  it("isolates caller beforeRefresh errors from concurrent unthrottled callers on Node.js", async () => {
+    await seed("weibo", 40 * 60_000)
+    const throttled = refreshSource("weibo", {
+      beforeRefresh: async () => {
+        await Promise.resolve()
+        throw Object.assign(new Error("rate limited"), { statusCode: 429 })
+      },
+    })
+    const concurrent = refreshSource("weibo")
+    await expect(throttled).rejects.toMatchObject({ statusCode: 429 })
+    await expect(concurrent).resolves.toMatchObject({ status: "success", items })
+  })
 })
 
 describe("atomic database controls", () => {
@@ -240,11 +277,20 @@ describe("public HTTP refresh", () => {
     expect(getters.weibo).not.toHaveBeenCalled()
   })
 
-  it("returns the true cache timestamp in the batch cache endpoint", async () => {
+  it("returns the true cache timestamp and failure backoff in the batch cache endpoint", async () => {
     await seed()
     const response = await request("/api/s/entire", { sources: ["weibo"] })
     expect(response.status).toBe(200)
     expect(response.data[0].updatedTime).toBe(now - 60_000)
+
+    // Trigger failure backoff on an expired source and verify /api/s/entire surfaces retryAt
+    await seed("zhihu", 40 * 60_000)
+    getters.zhihu.mockRejectedValueOnce(new Error("upstream 530"))
+    await refreshSource("zhihu")
+    const backoffRes = await request("/api/s/entire", { sources: ["zhihu"] })
+    expect(backoffRes.status).toBe(200)
+    expect(backoffRes.data[0].status).toBe("stale")
+    expect(backoffRes.data[0].nextRefreshAt).toBe(now + FAILED_REFRESH_BACKOFF)
   })
 
   it("rejects oversized payloads and prevents guests forcing all sources", async () => {

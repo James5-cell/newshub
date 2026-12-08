@@ -33,10 +33,11 @@ export default defineSource(async (context) => {
 
   return data.filter(k => (k.data.title || k.data.content) && !k.channel?.includes(5)).map((k) => {
     const text = (k.data.title || k.data.content)!.replace(/<\/?b>/g, "")
+    const pubDate = tranformToUTC(k.time, "YYYY-MM-DD HH:mm:ss", "Asia/Shanghai")
     return {
       id: k.id,
       title: text,
-      pubDate: tranformToUTC(k.time, "YYYY-MM-DD HH:mm:ss", "Asia/Shanghai"),
+      ...(Number.isFinite(pubDate) ? { pubDate } : {}),
       url: `https://flash.jin10.com/detail/${k.id}`,
       extra: {
         hover: text,

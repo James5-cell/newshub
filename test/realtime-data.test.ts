@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { relativeTime } from "@shared/utils"
 import { MIN_SOURCE_INTERVAL, getRefreshInterval } from "@shared/refresh-policy"
+import { sanitizeHttpUrl } from "@shared/url"
 import { parseRSS } from "#/utils/rss2json"
-import { tranformToUTC } from "#/utils/date"
+import { parseRelativeDate, tranformToUTC } from "#/utils/date"
+import { validateFeedURL } from "#/utils/feed-url"
 import jin10 from "#/sources/jin10"
 import wallstreetcn from "#/sources/wallstreetcn"
 import gelonghui from "#/sources/gelonghui"
@@ -236,5 +238,35 @@ describe("realtime data correctness", () => {
 
     fetch.mockResolvedValueOnce("   ")
     await expect(zeli({ signal: controller.signal })).rejects.toThrow(TypeError)
+  })
+  it("sanitizes unsafe URLs and blocks trailing-dot/CGNAT SSRF hosts", () => {
+    expect(sanitizeHttpUrl("https://example.com/a")).toBe("https://example.com/a")
+    expect(sanitizeHttpUrl("javascript:alert(1)")).toBe("")
+    expect(sanitizeHttpUrl("data:text/html,hi")).toBe("")
+    expect(() => validateFeedURL("http://localhost./feed.xml")).toThrow()
+    expect(() => validateFeedURL("http://100.100.100.200/latest/meta-data")).toThrow()
+    expect(() => validateFeedURL("http://metadata.google.internal/computeMetadata/v1/")).toThrow()
+    expect(() => validateFeedURL("http://redis/")).toThrow()
+    expect(validateFeedURL("https://example.com/feed.xml")).toBe("https://example.com/feed.xml")
+  })
+  it("preserves numeric RSS guid/title as strings, maps media:content, and ignores doctypes inside CDATA", () => {
+    const rss = parseRSS("<rss><channel><item><guid>123456</guid><title>2026</title><description><![CDATA[<!DOCTYPE html>example]]></description><link type=\"text/html\">https://example.com/1</link><media:content url=\"https://example.com/v.mp4\"/></item></channel></rss>")
+    expect((rss.items[0] as any).id).toBe("123456")
+    expect(rss.items[0].title).toBe("2026")
+    expect(rss.items[0].link).toBe("https://example.com/1")
+    expect((rss.items[0] as any).media.content).toBeDefined()
+    expect((rss.items[0] as any).media.thumbnail).toBeUndefined()
+  })
+  it("handles out-of-order relative date tokens and tomorrow/pm strings without crashing", () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date("2026-10-03T12:00:00Z"))
+    expect(() => parseRelativeDate("10秒1分前", "Asia/Shanghai")).not.toThrow()
+    const tmrEn = parseRelativeDate("tomorrow 20:00", "UTC")
+    const tmrZh = parseRelativeDate("明天 20:00", "UTC")
+    expect(tmrEn instanceof Date).toBe(true)
+    expect((tmrEn as Date).getTime()).toBe((tmrZh as Date).getTime())
+    const pmCompact = parseRelativeDate("today 8:00pm")
+    const pmSpaced = parseRelativeDate("today 8:00 pm")
+    expect((pmCompact as Date).getTime()).toBe((pmSpaced as Date).getTime())
   })
 })
