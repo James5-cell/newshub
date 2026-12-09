@@ -17,6 +17,10 @@ export const focusSourcesAtom = atom((get) => {
 
 export const currentColumnIDAtom = atom<FixedColumnID>("focus")
 
+// Every source shown in the current column (not only the cards scrolled into view). The toolbar
+// refresh uses it so one click refreshes the whole column, or the user's own list on 关注.
+export const columnSourcesAtom = atom<SourceID[]>([])
+
 export const currentSourcesAtom = atom((get) => {
   const id = get(currentColumnIDAtom)
   return get(primitiveMetadataAtom).data[id]

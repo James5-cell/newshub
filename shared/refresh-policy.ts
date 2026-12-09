@@ -3,7 +3,10 @@ export const MIN_SOURCE_INTERVAL = 5 * 60 * 1000
 export const AUTO_REFRESH_INTERVAL = 60 * 1000
 export const REFRESH_BATCH_SIZE = 3
 export const MAX_REFRESH_SOURCES = 100
-export const PUBLIC_REFRESH_LIMIT = 3
+// One column refresh may need several 3-source rounds; per-source cooldowns and leases still
+// bound real upstream scraping, so extra rounds only cost cheap cache reads.
+export const PUBLIC_REFRESH_LIMIT = 24
+export const MAX_REFRESH_ROUNDS = 12
 export const ADMIN_REFRESH_LIMIT = 50
 export const PUBLIC_REFRESH_WINDOW = 60 * 1000
 export const REFRESH_LEASE_MS = 2 * 60 * 1000

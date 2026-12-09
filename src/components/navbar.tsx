@@ -1,19 +1,18 @@
 import { metadata } from "@shared/metadata"
 import { Link } from "@tanstack/react-router"
-import { useQueryClient } from "@tanstack/react-query"
 import { useRefreshToastAction } from "~/hooks/useRefetch"
-import { getMountedSources } from "~/utils/refresh"
-import { currentColumnIDAtom, focusSourcesAtom } from "~/atoms"
+import { columnSourcesAtom, currentColumnIDAtom, focusSourcesAtom } from "~/atoms"
 
 export function NavBar() {
   const currentId = useAtomValue(currentColumnIDAtom)
   const emptyFocus = !useAtomValue(focusSourcesAtom).length && currentId === "focus"
-  const queryClient = useQueryClient()
+  const columnSources = useAtomValue(columnSourcesAtom)
   const { runRefresh, isRefreshing, limitReached, refreshTooltip } = useRefreshToastAction(
-    "刷新当前已查看的板块，所有访客共享更新，无需登录",
+    "刷新当前板块的全部来源，所有访客共享更新，无需登录",
   )
 
-  const handleGlobalRefresh = () => runRefresh(...getMountedSources(queryClient))
+  // Whole column (or the user's own 关注 list), not just the cards scrolled into view.
+  const handleGlobalRefresh = () => runRefresh(...columnSources)
 
   return (
     <div className="flex items-center gap-2">

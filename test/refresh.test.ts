@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { type Database, createDatabase } from "db0"
 import sqliteConnector from "db0/connectors/better-sqlite3"
 import { createApp, toWebHandler } from "h3"
-import { FAILED_REFRESH_BACKOFF, MIN_SOURCE_INTERVAL, PUBLIC_REFRESH_WINDOW, SOURCE_FETCH_TIMEOUT } from "@shared/refresh-policy"
+import { FAILED_REFRESH_BACKOFF, MIN_SOURCE_INTERVAL, PUBLIC_REFRESH_LIMIT, PUBLIC_REFRESH_WINDOW, SOURCE_FETCH_TIMEOUT } from "@shared/refresh-policy"
 import { getUserRefreshLimitsTable } from "#/database/status"
 import { RefreshControl, getRefreshControl } from "#/database/refresh-control"
 import { Cache, getCacheTable } from "#/database/cache"
@@ -258,14 +258,14 @@ describe("public HTTP refresh", () => {
     expect(response.data.data[0].items).toEqual(items)
   })
 
-  it("returns 429 after three operations even when clients spoof forwarded headers", async () => {
-    for (let index = 0; index < 3; index++) {
+  it("returns 429 once the refresh quota is used even when clients spoof forwarded headers", async () => {
+    for (let index = 0; index < PUBLIC_REFRESH_LIMIT; index++) {
       expect((await request("/api/refresh", { source: "weibo" })).status).toBe(200)
     }
     const blocked = await request("/api/refresh", { source: "weibo" }, { "x-forwarded-for": "9.9.9.9", "cf-connecting-ip": "8.8.8.8" })
     expect(blocked.status).toBe(429)
     expect(blocked.headers.get("retry-after")).toBe("60")
-    expect(blocked.data.data.rateLimit.count).toBe(3)
+    expect(blocked.data.data.rateLimit.count).toBe(PUBLIC_REFRESH_LIMIT)
     expect(getters.weibo).toHaveBeenCalledTimes(1)
   })
 

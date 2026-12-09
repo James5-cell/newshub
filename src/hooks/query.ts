@@ -1,11 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import type { FixedColumnID, SourceID, SourceResponse } from "@shared/types"
 import { sources } from "@shared/sources"
 import { AUTO_REFRESH_INTERVAL, MAX_REFRESH_SOURCES } from "@shared/refresh-policy"
 import { safeStorage } from "@shared/storage"
 import { useRefetch } from "./useRefetch"
-import { applySourceResponses, getMountedSources } from "~/utils/refresh"
+import { applySourceResponses } from "~/utils/refresh"
+import { cacheSources } from "~/utils/data"
 import { myFetch } from "~/utils"
 
 const POLL_TIMESTAMPS_KEY = "newshub_last_poll_map"
@@ -85,6 +86,9 @@ export function useEntireQuery(items: SourceID[], columnId?: FixedColumnID) {
     retry: false,
   })
 
+  // Auto-refresh once per column visit (as soon as the shared cache has loaded) and then on every
+  // poll tick. Only sources past their interval are sent, so a fresh shared cache costs nothing.
+  const entryKeyRef = useRef<string | undefined>(undefined)
   useEffect(() => {
     let lastCheck = Date.now()
     let checking = false
@@ -104,42 +108,42 @@ export function useEntireQuery(items: SourceID[], columnId?: FixedColumnID) {
       }
     }
 
-    const check = async () => {
+    const check = async (entry: boolean) => {
       if (document.visibilityState !== "visible" || !navigator.onLine || checking) return
-      const now = Date.now()
-      const effectiveLastCheck = Math.max(lastCheck, readLastPollAt(key))
-      if (now - effectiveLastCheck < AUTO_REFRESH_INTERVAL) return
-      const mounted = getMountedSources(queryClient, key ? key.split(",") as SourceID[] : [])
-      if (!mounted.length) return
+      const throttled = () => Date.now() - Math.max(lastCheck, readLastPollAt(key)) < AUTO_REFRESH_INTERVAL
+      if (!entry && throttled()) return
+      const ids = [...new Set((key ? key.split(",") as SourceID[] : []).map(id => sources[id]?.redirect ?? id))].slice(0, MAX_REFRESH_SOURCES)
+      if (!ids.length) return
       checking = true
       try {
         await withPollLock(async () => {
+          if (!entry && throttled()) return
           const lockNow = Date.now()
-          if (lockNow - Math.max(lastCheck, readLastPollAt(key)) < AUTO_REFRESH_INTERVAL) return
           lastCheck = lockNow
           writeLastPollAt(key, lockNow)
 
-          const ids = mounted.slice(0, MAX_REFRESH_SOURCES)
-          const responses = usePublicColumnGet && columnId
-            ? await myFetch<SourceResponse[]>(`/s/column/${columnId}`)
-            : await myFetch<SourceResponse[]>("/s/entire", {
-                method: "POST",
-                body: { sources: ids },
-              })
-          applySourceResponses(queryClient, responses)
-          channel?.postMessage({ type: "responses", key, responses, at: Date.now() })
-          const snapshots = new Map(responses.map(response => [response.id, response]))
-          const due = [...new Set(ids.map(id => sources[id]?.redirect ?? id))].filter((id) => {
-            const snapshot = snapshots.get(id)
-            return !snapshot || (snapshot.status === "stale" && (snapshot.nextRefreshAt ?? 0) <= Date.now())
+          // Entry already holds the batch snapshot; periodic ticks re-read the shared cache first.
+          let snapshotOf = (id: SourceID): SourceResponse | undefined => cacheSources.get(id)
+          if (!entry) {
+            const responses = usePublicColumnGet && columnId
+              ? await myFetch<SourceResponse[]>(`/s/column/${columnId}`)
+              : await myFetch<SourceResponse[]>("/s/entire", {
+                  method: "POST",
+                  body: { sources: ids },
+                })
+            applySourceResponses(queryClient, responses)
+            channel?.postMessage({ type: "responses", key, responses, at: Date.now() })
+            const snapshots = new Map(responses.map(response => [response.id, response]))
+            snapshotOf = id => snapshots.get(id)
+          }
+          const due = ids.filter((id) => {
+            const snapshot = snapshotOf(id)
+            return !snapshot || (snapshot.nextRefreshAt ?? 0) <= Date.now()
           })
-          // Limit background auto-refresh triggering to realtime sources so non-realtime columns do not burn visitor manual quota.
-          const dueRealtime = due.filter(id => sources[id]?.type === "realtime")
-          if (dueRealtime.length) {
-            const refreshed = await refresh(...dueRealtime)
-            if (refreshed?.data?.length) {
-              channel?.postMessage({ type: "responses", key, responses: refreshed.data, at: Date.now() })
-            }
+          if (!due.length) return
+          const refreshed = await refresh(...due)
+          if (refreshed?.data?.length) {
+            channel?.postMessage({ type: "responses", key, responses: refreshed.data, at: Date.now() })
           }
         })
       } catch {
@@ -148,18 +152,23 @@ export function useEntireQuery(items: SourceID[], columnId?: FixedColumnID) {
         checking = false
       }
     }
-    const timer = setInterval(check, AUTO_REFRESH_INTERVAL)
-    document.addEventListener("visibilitychange", check)
-    window.addEventListener("focus", check)
-    window.addEventListener("online", check)
+    if (batch.isFetched && key && entryKeyRef.current !== key) {
+      entryKeyRef.current = key
+      void check(true)
+    }
+    const tick = () => void check(false)
+    const timer = setInterval(tick, AUTO_REFRESH_INTERVAL)
+    document.addEventListener("visibilitychange", tick)
+    window.addEventListener("focus", tick)
+    window.addEventListener("online", tick)
     return () => {
       clearInterval(timer)
       channel?.close()
-      document.removeEventListener("visibilitychange", check)
-      window.removeEventListener("focus", check)
-      window.removeEventListener("online", check)
+      document.removeEventListener("visibilitychange", tick)
+      window.removeEventListener("focus", tick)
+      window.removeEventListener("online", tick)
     }
-  }, [key, columnId, usePublicColumnGet, queryClient, refresh])
+  }, [key, columnId, usePublicColumnGet, queryClient, refresh, batch.isFetched])
 
   // Allow enough time for Cloudflare cold starts before falling back to per-card requests.
   const [timedOutKey, setTimedOutKey] = useState<string>()

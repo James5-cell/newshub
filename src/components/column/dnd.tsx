@@ -13,7 +13,7 @@ import type { ItemsProps } from "./card"
 import { CardWrapper } from "./card"
 import { useMedia, useThrottleFn } from "~/hooks/useClientUtils"
 import { compactReaderQuery } from "~/utils"
-import { currentColumnIDAtom, currentSourcesAtom } from "~/atoms"
+import { columnSourcesAtom, currentColumnIDAtom, currentSourcesAtom } from "~/atoms"
 import { primitiveMetadataAtom } from "~/atoms/primitiveMetadataAtom"
 import { customSourceMapAtom } from "~/hooks/useCustomSources"
 import { useSourceOverrides } from "~/hooks/useSourceOverrides"
@@ -74,6 +74,11 @@ export function Dnd() {
 
   const [parent] = useAutoAnimate({ duration: AnimationDuration })
   const { batchReady, waitingForBatch } = useEntireQuery(allItems, currentColumnID)
+  const setColumnSources = useSetAtom(columnSourcesAtom)
+  useEffect(() => {
+    setColumnSources(allItems)
+    return () => setColumnSources([])
+  }, [allItems, setColumnSources])
   const compact = useMedia(compactReaderQuery)
   const rail = useRef<HTMLOListElement>(null)
   const setRail = useCallback((node: HTMLOListElement | null) => {
