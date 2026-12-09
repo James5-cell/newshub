@@ -1,16 +1,16 @@
 # NewsHub - Real-time News Aggregation Platform
 
-> NewsHub is a high-performance, real-time news aggregator providing globally unified news, tech trends, hot topics, and customizable RSS feed tracking.
+> NewsHub (postsoma-2050) is a high-performance, real-time news aggregator providing globally unified news, tech trends, hot topics, and customizable RSS feed tracking.
 
 ## Core Features & Sections
 - [Homepage](https://news.postsoma-2050.com/): Real-time news matrix aggregating multi-source global updates.
-- [Focus Column](https://news.postsoma-2050.com/c/focus): Highlighted breaking news and curated top stories.
+- [News Directory](https://news.postsoma-2050.com/c/news): Mainstream news feeds across China, World, Tech, and Finance.
 - [Hottest Trending](https://news.postsoma-2050.com/c/hottest): Real-time aggregated trending topics across major platforms (Weibo, Zhihu, V2EX, GitHub, Hacker News, etc.).
-- [Realtime Stream](https://news.postsoma-2050.com/c/realtime): Minute-by-minute streaming news dispatch.
-- [News Directory](https://news.postsoma-2050.com/c/news): Comprehensive category breakdown (Tech, Finance, Entertainment, Science, General).
-- [Custom Sources](https://news.postsoma-2050.com/c/more): Custom RSS source subscription and channel configuration.
-- [Selah Reading Tools](https://news.postsoma-2050.com/selah): Companion reading, translation, and audio tools.
-- [About & E-E-A-T](https://news.postsoma-2050.com/about): Project mission, architecture, privacy compliance, and LLM citation guidelines.
+- [Realtime Stream](https://news.postsoma-2050.com/c/realtime): High-frequency streaming news dispatches.
+- [All Sources](https://news.postsoma-2050.com/c/more): Complete read-only directory of all active static and custom sources.
+- [Focus Column](https://news.postsoma-2050.com/c/focus): Personal starred-sources column stored in the reader's browser (empty until sources are starred).
+- [Selah Reading Tools](https://news.postsoma-2050.com/selah): Companion reading, translation, and audio Chrome extensions.
+- [About & Privacy](https://news.postsoma-2050.com/about): Project mission, architecture, analytics disclosure, and LLM citation guidelines.
 
 ## Machine-Readable Resources
 - [llms-full.txt](https://news.postsoma-2050.com/llms-full.txt): Complete structured text catalog & LLM knowledge base.

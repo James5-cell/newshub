@@ -1,7 +1,7 @@
 import { safeStorage } from "@shared/storage"
 import { atomWithStorage, createJSONStorage } from "jotai/utils"
-import { useMedia } from "react-use"
 import { compactReaderQuery } from "~/utils"
+import { useMedia } from "~/hooks/useClientUtils"
 
 const preference = atomWithStorage<boolean | null>(
   "newshub-mascot-hidden",

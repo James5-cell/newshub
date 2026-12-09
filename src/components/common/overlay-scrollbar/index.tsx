@@ -1,57 +1,26 @@
 import type { HTMLProps, PropsWithChildren } from "react"
+import { useEffect, useRef } from "react"
 import { useLocation, useRouter } from "@tanstack/react-router"
-import { defu } from "defu"
-import { useMount } from "react-use"
-import { useOverlayScrollbars } from "./useOverlayScrollbars"
-import type { UseOverlayScrollbarsParams } from "./useOverlayScrollbars"
 import { goToTopAtom } from "~/atoms"
-import "./style.css"
 
-type Props = HTMLProps<HTMLDivElement> & UseOverlayScrollbarsParams
-const defaultScrollbarParams: UseOverlayScrollbarsParams = {
-  options: {
-    scrollbars: {
-      autoHide: "scroll",
-    },
-  },
-  defer: true,
+interface OverlayScrollbarProps extends HTMLProps<HTMLDivElement> {
+  disabled?: boolean
+  options?: unknown
+  events?: unknown
+  defer?: boolean
 }
 
-export function OverlayScrollbar({ disabled, children, options, events, defer, className, ...props }: PropsWithChildren<Props>) {
-  const ref = useRef<HTMLDivElement>(null)
-  const scrollbarParams = useMemo(() => defu<UseOverlayScrollbarsParams, Array<UseOverlayScrollbarsParams> >({
-    options,
-    events,
-    defer,
-  }, defaultScrollbarParams), [options, events, defer])
-
-  const [initialize, instance] = useOverlayScrollbars(scrollbarParams)
-
-  useMount(() => {
-    if (!disabled) {
-      initialize({
-        target: ref.current!,
-        cancel: {
-          // 如果浏览器原生滚动条是覆盖在元素上的，则取消初始化
-          nativeScrollbarsOverlaid: true,
-        },
-      })
-    }
-  })
-
-  useEffect(() => {
-    if (ref.current) {
-      if (instance && instance?.state().destroyed) {
-        ref.current.classList.remove("scrollbar-hidden")
-      } else {
-        ref.current.classList.add("scrollbar-hidden")
-      }
-    }
-  }, [instance])
-
+export function OverlayScrollbar({
+  disabled: _disabled,
+  children,
+  options: _options,
+  events: _events,
+  defer: _defer,
+  className,
+  ...props
+}: PropsWithChildren<OverlayScrollbarProps>) {
   return (
-    <div ref={ref} {...props} className={$("overflow-auto scrollbar-hidden", className)}>
-      {/* 只能有一个 element */}
+    <div {...props} className={$("overflow-y-auto overflow-x-hidden", className)}>
       <div>{children}</div>
     </div>
   )
@@ -60,7 +29,7 @@ export function OverlayScrollbar({ disabled, children, options, events, defer, c
 export function GlobalOverlayScrollbar({ children, className, ...props }: PropsWithChildren<HTMLProps<HTMLDivElement>>) {
   const ref = useRef<HTMLDivElement>(null)
   const lastTrigger = useRef(0)
-  const timer = useRef<any>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const setGoToTop = useSetAtom(goToTopAtom)
 
   const router = useRouter()
@@ -75,7 +44,7 @@ export function GlobalOverlayScrollbar({ children, className, ...props }: PropsW
   }, [router, location.href])
 
   const onScroll = useCallback((e: Event) => {
-    const el = e.target as HTMLElement
+    const el = e.currentTarget as HTMLElement
     if (el) {
       const key = getHistoryKey()
       scrollCache.current.set(key, el.scrollTop)
@@ -84,63 +53,27 @@ export function GlobalOverlayScrollbar({ children, className, ...props }: PropsW
     const now = Date.now()
     if (now - lastTrigger.current > 50) {
       lastTrigger.current = now
-      clearTimeout(timer.current)
-      timer.current = setTimeout(
-        () => {
-          const el = e.target as HTMLElement
-          setGoToTop({
-            ok: el.scrollTop > 100,
-            el,
-            fn: () => el.scrollTo({ top: 0, behavior: "smooth" }),
-          })
-        },
-        500,
-      )
+      if (timer.current) clearTimeout(timer.current)
+      timer.current = setTimeout(() => {
+        setGoToTop({
+          ok: el.scrollTop > 100,
+          el,
+          fn: () => el.scrollTo({ top: 0, behavior: "smooth" }),
+        })
+      }, 500)
     }
   }, [setGoToTop, getHistoryKey])
 
-  const onScrollRef = useRef(onScroll)
-  onScrollRef.current = onScroll
-
-  const [initialize, instance] = useOverlayScrollbars({
-    options: {
-      scrollbars: {
-        autoHide: "scroll",
-      },
-    },
-    events: {
-      scroll: (_, e) => onScrollRef.current(e),
-    },
-    defer: true,
-  })
-
-  useMount(() => {
-    initialize({
-      target: ref.current!,
-      cancel: {
-        nativeScrollbarsOverlaid: true,
-      },
-    })
-    const el = ref.current
-    const handleScroll = (e: Event) => onScrollRef.current(e)
-    el?.addEventListener("scroll", handleScroll, { passive: true })
-    return () => {
-      el?.removeEventListener("scroll", handleScroll)
-      clearTimeout(timer.current)
-    }
-  })
-
   useEffect(() => {
-    if (ref.current) {
-      if (instance && instance?.state().destroyed) {
-        ref.current.classList.remove("scrollbar-hidden")
-      } else {
-        ref.current?.classList.add("scrollbar-hidden")
-      }
+    const el = ref.current
+    if (!el) return
+    el.addEventListener("scroll", onScroll, { passive: true })
+    return () => {
+      el.removeEventListener("scroll", onScroll)
+      if (timer.current) clearTimeout(timer.current)
     }
-  }, [instance])
+  }, [onScroll])
 
-  // Scroll restoration & route change scroll reset for the global scroll container
   const historyStateKey = (location.state as any)?.key
   useEffect(() => {
     const el = ref.current
@@ -156,25 +89,18 @@ export function GlobalOverlayScrollbar({ children, className, ...props }: PropsW
     const currentPathname = location.pathname
 
     if (historyAction === "POP") {
-      // Restore scroll position on browser back/forward
-      const savedTop = scrollCache.current.get(currentKey) ?? 0
-      el.scrollTop = savedTop
+      el.scrollTop = scrollCache.current.get(currentKey) ?? 0
+    } else if (prevPathnameRef.current === currentPathname) {
+      el.scrollTo({ top: 0, behavior: "smooth" })
     } else {
-      // PUSH or REPLACE navigation
-      if (prevPathnameRef.current === currentPathname) {
-        // Same route navigation (e.g. clicking Overview while at bottom of /selah)
-        el.scrollTo({ top: 0, behavior: "smooth" })
-      } else {
-        // Navigating to a new route: instant scroll reset to top
-        el.scrollTop = 0
-      }
+      el.scrollTop = 0
     }
 
     prevPathnameRef.current = currentPathname
   }, [location.href, location.pathname, location.state.newsSearchOpen, historyStateKey, router, getHistoryKey])
 
   return (
-    <div ref={ref} {...props} className={$("overflow-auto scrollbar-hidden", className)}>
+    <div ref={ref} {...props} className={$("overflow-auto", className)}>
       <div>{children}</div>
     </div>
   )

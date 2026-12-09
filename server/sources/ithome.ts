@@ -1,8 +1,8 @@
 import * as cheerio from "cheerio"
 import type { NewsItem } from "@shared/types"
 
-export default defineSource(async () => {
-  const response: any = await myFetch("https://www.ithome.com/list/")
+export default defineSource(async (context) => {
+  const response: any = await myFetch("https://www.ithome.com/list/", { signal: context?.signal })
   const $ = cheerio.load(response)
   const $main = $("#list > div.fl > ul > li")
   const news: NewsItem[] = []
@@ -15,14 +15,16 @@ export default defineSource(async () => {
     if (url && title && date) {
       const isAd = url?.includes("lapin") || ["神券", "优惠", "补贴", "京东"].find(k => title.includes(k))
       if (!isAd) {
+        const parsed = parseRelativeDate(date, "Asia/Shanghai")
+        const pubDate = parsed instanceof Date ? parsed.valueOf() : undefined
         news.push({
           url,
           title,
           id: url,
-          pubDate: parseRelativeDate(date, "Asia/Shanghai").valueOf(),
+          pubDate,
         })
       }
     }
   })
-  return news.sort((m, n) => n.pubDate! > m.pubDate! ? 1 : -1)
+  return news.sort((m, n) => Number(n.pubDate ?? 0) - Number(m.pubDate ?? 0))
 })

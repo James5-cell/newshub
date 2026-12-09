@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
-import type { SourceID, SourceResponse } from "@shared/types"
+import type { FixedColumnID, SourceID, SourceResponse } from "@shared/types"
 import { sources } from "@shared/sources"
 import { AUTO_REFRESH_INTERVAL, MAX_REFRESH_SOURCES } from "@shared/refresh-policy"
 import { safeStorage } from "@shared/storage"
@@ -10,6 +10,7 @@ import { myFetch } from "~/utils"
 
 const POLL_TIMESTAMPS_KEY = "newshub_last_poll_map"
 const POLL_CHANNEL_NAME = "newshub-feed-sync"
+const PUBLIC_COLUMN_ENDPOINTS = new Set<FixedColumnID>(["news", "hottest", "realtime", "more"])
 
 function readLastPollAt(key: string): number {
   try {
@@ -38,13 +39,35 @@ function writeLastPollAt(key: string, now: number) {
   }
 }
 
-export function useEntireQuery(items: SourceID[]) {
+async function withPollLock<T>(fn: () => Promise<T>): Promise<T | undefined> {
+  const locks = typeof navigator !== "undefined" ? navigator.locks : undefined
+  if (!locks?.request) return fn()
+  return await locks.request("newshub-poll", { ifAvailable: true }, async (lock) => {
+    if (!lock) return undefined
+    return await fn()
+  })
+}
+
+export function useEntireQuery(items: SourceID[], columnId?: FixedColumnID) {
   const queryClient = useQueryClient()
   const { refresh } = useRefetch()
   const key = [...items].sort().join(",")
+  const usePublicColumnGet = Boolean(columnId && PUBLIC_COLUMN_ENDPOINTS.has(columnId))
+
   const batch = useQuery({
-    queryKey: ["entire", key],
+    queryKey: ["entire", columnId ?? "custom", key],
     queryFn: async ({ signal }) => {
+      if (usePublicColumnGet && columnId) {
+        try {
+          const result = await myFetch<SourceResponse[]>(`/s/column/${columnId}`, { signal })
+          if (!signal?.aborted) applySourceResponses(queryClient, result)
+          return true
+        } catch (err) {
+          if (signal?.aborted) return false
+          // Fall back to /s/entire if the column endpoint is unavailable (e.g. partial test mocks).
+          console.warn("Column GET fallback to /s/entire", err)
+        }
+      }
       for (let offset = 0; offset < items.length; offset += MAX_REFRESH_SOURCES) {
         if (signal?.aborted) break
         const result = await myFetch<SourceResponse[]>("/s/entire", {
@@ -89,27 +112,36 @@ export function useEntireQuery(items: SourceID[]) {
       const mounted = getMountedSources(queryClient, key ? key.split(",") as SourceID[] : [])
       if (!mounted.length) return
       checking = true
-      lastCheck = now
-      writeLastPollAt(key, now)
       try {
-        // Reading another visitor's update must not consume the refresh quota.
-        const ids = mounted.slice(0, MAX_REFRESH_SOURCES)
-        const responses = await myFetch<SourceResponse[]>("/s/entire", {
-          method: "POST", body: { sources: ids },
-        })
-        applySourceResponses(queryClient, responses)
-        channel?.postMessage({ type: "responses", key, responses, at: Date.now() })
-        const snapshots = new Map(responses.map(response => [response.id, response]))
-        const due = [...new Set(ids.map(id => sources[id]?.redirect ?? id))].filter((id) => {
-          const snapshot = snapshots.get(id)
-          return !snapshot || (snapshot.status === "stale" && (snapshot.nextRefreshAt ?? 0) <= Date.now())
-        })
-        if (due.length) {
-          const refreshed = await refresh(...due)
-          if (refreshed?.data?.length) {
-            channel?.postMessage({ type: "responses", key, responses: refreshed.data, at: Date.now() })
+        await withPollLock(async () => {
+          const lockNow = Date.now()
+          if (lockNow - Math.max(lastCheck, readLastPollAt(key)) < AUTO_REFRESH_INTERVAL) return
+          lastCheck = lockNow
+          writeLastPollAt(key, lockNow)
+
+          const ids = mounted.slice(0, MAX_REFRESH_SOURCES)
+          const responses = usePublicColumnGet && columnId
+            ? await myFetch<SourceResponse[]>(`/s/column/${columnId}`)
+            : await myFetch<SourceResponse[]>("/s/entire", {
+                method: "POST",
+                body: { sources: ids },
+              })
+          applySourceResponses(queryClient, responses)
+          channel?.postMessage({ type: "responses", key, responses, at: Date.now() })
+          const snapshots = new Map(responses.map(response => [response.id, response]))
+          const due = [...new Set(ids.map(id => sources[id]?.redirect ?? id))].filter((id) => {
+            const snapshot = snapshots.get(id)
+            return !snapshot || (snapshot.status === "stale" && (snapshot.nextRefreshAt ?? 0) <= Date.now())
+          })
+          // Limit background auto-refresh triggering to realtime sources so non-realtime columns do not burn visitor manual quota.
+          const dueRealtime = due.filter(id => sources[id]?.type === "realtime")
+          if (dueRealtime.length) {
+            const refreshed = await refresh(...dueRealtime)
+            if (refreshed?.data?.length) {
+              channel?.postMessage({ type: "responses", key, responses: refreshed.data, at: Date.now() })
+            }
           }
-        }
+        })
       } catch {
         // Automatic checks stay quiet; manual refresh reports failures to the user.
       } finally {
@@ -127,13 +159,13 @@ export function useEntireQuery(items: SourceID[]) {
       window.removeEventListener("focus", check)
       window.removeEventListener("online", check)
     }
-  }, [key, queryClient, refresh])
+  }, [key, columnId, usePublicColumnGet, queryClient, refresh])
 
-  // Give the shared-cache batch read enough time for cold starts before falling back to per-card requests.
+  // Allow enough time for Cloudflare cold starts before falling back to per-card requests.
   const [timedOutKey, setTimedOutKey] = useState<string>()
   useEffect(() => {
     if (!key || batch.isFetched) return
-    const timer = setTimeout(() => setTimedOutKey(key), 1500)
+    const timer = setTimeout(() => setTimedOutKey(key), 8000)
     return () => clearTimeout(timer)
   }, [key, batch.isFetched])
 

@@ -2,14 +2,12 @@ import dayjs from "dayjs/esm"
 import utcPlugin from "dayjs/esm/plugin/utc"
 import timezonePlugin from "dayjs/esm/plugin/timezone"
 import customParseFormat from "dayjs/esm/plugin/customParseFormat"
-import duration from "dayjs/esm/plugin/duration"
 import isSameOrBefore from "dayjs/esm/plugin/isSameOrBefore"
 import weekday from "dayjs/esm/plugin/weekday"
 
 dayjs.extend(utcPlugin)
 dayjs.extend(timezonePlugin)
 dayjs.extend(customParseFormat)
-dayjs.extend(duration)
 dayjs.extend(isSameOrBefore)
 dayjs.extend(weekday)
 
@@ -146,6 +144,24 @@ function toDurations(matches: string[]) {
   return durations
 }
 
+function toDurationMs(matches: string[]): number {
+  const durations = toDurations(matches)
+  const unitMs: Record<string, number> = {
+    years: 365 * 86400_000,
+    months: 30 * 86400_000,
+    weeks: 7 * 86400_000,
+    days: 86400_000,
+    hours: 3600_000,
+    minutes: 60_000,
+    seconds: 1000,
+  }
+  let total = 0
+  for (const [unit, value] of Object.entries(durations)) {
+    total += Number(value) * (unitMs[unit] ?? 0)
+  }
+  return total
+}
+
 export function parseRelativeDate(date: string, timezone: string = "UTC") {
   if (date === "刚刚") return new Date()
   // 预处理日期字符串 date
@@ -155,7 +171,7 @@ export function parseRelativeDate(date: string, timezone: string = "UTC") {
   // 将 `\d+年\d+月...\d+秒前` 分割成 `['\d+年', ..., '\d+秒前']`
 
   const matches = theDate.match(/\D*\d+(?![:\-/]|(?:a|p)m)\D+/g)
-  const offset = dayjs.duration({ hours: (dayjs().tz(timezone).utcOffset() - dayjs().utcOffset()) / 60 })
+  const offsetMs = (dayjs().tz(timezone).utcOffset() - dayjs().utcOffset()) * 60_000
 
   if (matches) {
     // 获得最后的时间单元，如 `\d+秒前`
@@ -169,8 +185,7 @@ export function parseRelativeDate(date: string, timezone: string = "UTC") {
       const beforeMatches = /(.*)(?:前|ago)$/.exec(lastMatch)
       if (beforeMatches) {
         matches.push(beforeMatches[1])
-        // duration 这个插件有 bug，他会重新实现 subtract 这个方法，并且不会处理 weeks。用 ms 就可以调用默认的方法
-        return dayjs().subtract(dayjs.duration(toDurations(matches)).asMilliseconds(), "ms").toDate()
+        return dayjs().subtract(toDurationMs(matches), "ms").toDate()
       }
 
       // 若最后的时间单元含有 `后`、`以后`、`之后` 等标识字段，加上相应的时间长度
@@ -180,7 +195,7 @@ export function parseRelativeDate(date: string, timezone: string = "UTC") {
       if (afterMatches) {
         matches.push(afterMatches[1] ?? afterMatches[2])
         return dayjs()
-          .add(dayjs.duration(toDurations(matches)))
+          .add(toDurationMs(matches), "ms")
           .toDate()
       }
 
@@ -204,8 +219,7 @@ export function parseRelativeDate(date: string, timezone: string = "UTC") {
             .set("minute", 0)
             .set("second", 0)
             .set("millisecond", 0)
-            .add(dayjs.duration(toDurations(matches)))
-            .add(offset), timezone)
+            .add(toDurationMs(matches) + offsetMs, "ms"), timezone)
             .toDate()
         }
       }
@@ -219,7 +233,7 @@ export function parseRelativeDate(date: string, timezone: string = "UTC") {
       if (wordMatches) {
         // The default parser of dayjs() can parse '8:00 pm' but not '8:00pm'
         // so we need to insert a space in between
-        return dayjs.tz(`${w.startAt.add(offset).format("YYYY-MM-DD")} ${/[ap]m$/.test(wordMatches[1]) ? wordMatches[1].replace(/([ap]m)$/, " $1") : wordMatches[1]}`, timezone).toDate()
+        return dayjs.tz(`${w.startAt.add(offsetMs, "ms").format("YYYY-MM-DD")} ${/[ap]m$/.test(wordMatches[1]) ? wordMatches[1].replace(/([ap]m)$/, " $1") : wordMatches[1]}`, timezone).toDate()
       }
     }
   }

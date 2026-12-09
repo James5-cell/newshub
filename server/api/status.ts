@@ -1,4 +1,5 @@
 import { createError, defineEventHandler, setHeader } from "h3"
+import { ADMIN_REFRESH_LIMIT } from "@shared/refresh-policy"
 import { sources } from "@shared/sources"
 import { getSourceStatusTable, getUserRefreshLimitsTable } from "#/database/status"
 import { getCustomSourceTable, getOverrideTable } from "#/database/source-config"
@@ -8,12 +9,10 @@ export default defineEventHandler(async (event) => {
   try {
     const statusTable = await getSourceStatusTable()
     if (!statusTable) {
-      throw new Error("Cannot load source status table")
+      throw createError({ statusCode: 503, message: "Status service unavailable" })
     }
 
     const admin = isAdminUser(event.context.user)
-    setHeader(event, "Cache-Control", "private, no-store")
-
     const [statuses, customTable, overrideTable] = await Promise.all([
       statusTable.getAll(),
       getCustomSourceTable(),
@@ -44,26 +43,35 @@ export default defineEventHandler(async (event) => {
     })
 
     let userLimit = null
+    const now = Date.now()
     if (admin && event.context.user?.id) {
       const limitsTable = await getUserRefreshLimitsTable()
       if (limitsTable) {
         const limitInfo = await limitsTable.get(event.context.user.id)
-        userLimit = limitInfo
-          ? { count: limitInfo.count, limit: 50, resetAt: limitInfo.reset_at }
-          : { count: 0, limit: 50, resetAt: 0 }
+        const activeWindow = limitInfo && limitInfo.reset_at > now
+        userLimit = activeWindow
+          ? { count: limitInfo.count, limit: ADMIN_REFRESH_LIMIT, resetAt: limitInfo.reset_at }
+          : { count: 0, limit: ADMIN_REFRESH_LIMIT, resetAt: 0 }
       }
     }
+
+    setHeader(
+      event,
+      "Cache-Control",
+      admin ? "private, no-store" : "public, max-age=0, s-maxage=15, stale-while-revalidate=30",
+    )
 
     return {
       status: "success",
       data: result,
       userLimit,
     }
-  } catch (err) {
+  } catch (err: any) {
+    if (err?.statusCode === 503) throw err
     logger.error("Failed to fetch source status:", err)
     throw createError({
-      statusCode: 500,
-      message: "Internal Server Error",
+      statusCode: 503,
+      message: "Status service temporarily unavailable",
     })
   }
 })

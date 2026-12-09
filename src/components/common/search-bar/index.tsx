@@ -81,7 +81,7 @@ export function SearchBar() {
   useEffect(() => {
     const handler = setTimeout(() => {
       setDebouncedQuery(query)
-    }, 300)
+    }, 450)
     return () => clearTimeout(handler)
   }, [query])
 
@@ -206,6 +206,7 @@ export function SearchBar() {
   let status = ""
   if (searching) status = "正在搜索…"
   else if (searchFailed) status = "搜索暂时不可用。"
+  else if (hasSearchQuery && trimmedQuery.length === 1 && !mergedMatchedSources.length) status = "输入至少 2 个字符以搜索新闻标题。"
   else if (hasSearchQuery && !options.size && (trimmedQuery.length < 2 || searchResults)) status = "没有找到结果，试试其他关键词。"
   else if (directoryUnavailable) {
     status = directoryLoading ? "正在加载来源清单…" : directoryError ? "来源清单暂时无法加载，仍可输入关键词搜索新闻。" : "暂无可浏览的来源，可输入关键词搜索新闻。"
@@ -325,7 +326,7 @@ function SourceItem({ item, metadata }: {
         <span className="text-xs text-neutral-300 self-end mb-3px">{item.title}</span>
       </span>
       <span className="flex items-center gap-1 text-xs text-neutral-400">
-        <span className={$(isFocused ? "i-ph-star-fill text-amber-400" : "i-ph-star-duotone")} aria-hidden="true" />
+        <span className={$(isFocused ? "i-ph:star-fill text-amber-400" : "i-ph:star-duotone")} aria-hidden="true" />
         {isFocused ? "已关注" : "关注"}
       </span>
     </Command.Item>

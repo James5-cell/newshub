@@ -103,16 +103,16 @@ Cloudflare 独立调度器已具备可部署代码，但本次没有验证已上
 
 上述問題是修正前的審查記錄。已落實：
 
-- 全站直接存儲讀寫改用可降級的 safeStorage，禁止存儲或配額滿時保持記憶體狀態；主題 atom 使用同一封裝。
+- 全站存儲讀寫改用可降級的 safeStorage（包含 mascot 模組），禁止存儲或配額滿時保持記憶體狀態；主題 atom 使用同一封裝。
 - 公開接口白名單使用完整路徑；無 OAuth 時 custom-sources 正常可讀，enable-login 返回 enable=false。
 - 修正預設 TypeScript 項目邊界及 Vitest globals，ESLint 排除建置產物、移除已不存在的插件規則。lint 保留正確性檢查，純格式檢查不作發布門禁；保留管理員刪除前的原生確認。
 - 升級直接及傳遞依賴；pnpm 移到開發依賴，指定 pnpm 10.34.6；.nvmrc 與 CI 指定 Node 22。此次本機驗證使用既有 Node 25.2.1，未安裝全域 Node 或改系統預設。
 - OAuth 登入生成並校驗 state、PKCE，登入會話改用 HttpOnly/SameSite Cookie，Cloudflare 部署使用 Secure。保留舊 Bearer token 相容；不再把新 JWT 放入 URL，登出清除 Cookie。已用本地測試會話驗證 Cookie 鑑權及錯誤 state 拒絕，沒有使用真實 GitHub 帳號完成端到端授權。
-- RSS 串流下載限制 512 KiB、10 秒超時、最多四次重導向；每跳驗證公開 HTTP(S) URL，拒絕私網字面地址。拒絕 DTD/ENTITY 宣告，解析最多 100 條。DNS 重綁定尚非完整防護；沒有宣稱能安全抓取所有任意網域。
+- RSS 串流下載限制 512 KiB（管理員探索 HTML 頁面限 2 MiB）、10 秒超時、最多三次重導向（4 次請求）；每跳驗證公開 HTTP(S) URL，拒絕私網字面地址與非標準埠號。拒絕 DTD/ENTITY 宣告，解析最多 100 條。DNS 重綁定尚非完整防護；沒有宣稱能安全抓取所有任意網域。
 - 取消訊號接入 RSS、金十、華爾街見聞、財聯社。其他舊適配器仍依靠每請求超時；重試減為一次，不自動重試 429/403/404。
 - 搜尋輸入長度與每 IP 30 次／分鐘限頻，空庫初始化，缺發布時間不以抓取時間冒充。搜尋仍是快照全表查找，尚未建立全文索引。
 - 管理員配額改成原子 SQL；後台來源增加 ID、URL、provider、間隔及字串長度校驗。遷移只忽略重複欄位錯誤。
-- 前端自動檢查先讀共享快照，只對到期／缺失來源發起更新；讀取其他訪客結果不消耗刷新配額。多標籤頁尚未選出單一輪詢者。
+- 前端自動檢查先讀共享快照（固定欄位走可邊緣快取的 `GET /api/s/column/:column`），多標籤頁透過 `BroadcastChannel` 與 Web Locks 共享輪詢狀態，只對到期／缺失即時來源發起更新。
 - favicon 建置請求加入超時並移除重複下載。加入 CI：完整建置、typecheck、lint、測試及高危依賴審計。
 
 驗證：87 項測試通過；預設 typecheck 通過；lint 零錯誤、10 項警告；完整 Cloudflare build 通過。2026-10-03 此次 pnpm audit --prod 結果為零告警，不能等同於整站不存在安全問題。桌面、手機、存儲禁止及存儲已滿四種場景無白屏。

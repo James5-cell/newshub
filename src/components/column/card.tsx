@@ -1,13 +1,13 @@
 import type { PropsWithChildren } from "react"
 import type { FixedColumnID, NewsItem, SourceID, SourceResponse } from "@shared/types"
 import { useQuery } from "@tanstack/react-query"
-import { AnimatePresence, motion, useInView } from "framer-motion"
 import { forwardRef, useImperativeHandle, useLayoutEffect, useState } from "react"
 import { sources } from "@shared/sources"
 import { AUTO_REFRESH_INTERVAL } from "@shared/refresh-policy"
 import { sanitizeHttpUrl } from "@shared/url"
 import { OverlayScrollbar } from "../common/overlay-scrollbar"
 import { narrowViewportAtom } from "~/atoms"
+import { useInView } from "~/hooks/useClientUtils"
 import { useRefreshToastAction } from "~/hooks/useRefetch"
 import { customSourceMapAtom } from "~/hooks/useCustomSources"
 import { useSourceCategories } from "~/hooks/useSourceCategories"
@@ -167,32 +167,48 @@ function NewsCard({ id, setHandleRef, order, readerColumn, readerState, waitForB
           {home
             ? (
                 <a
-                  className="w-7 h-7 rounded-full bg-cover bg-center flex-shrink-0 border border-white/10"
+                  className="w-7 h-7 rounded-full flex-shrink-0 border border-white/10 overflow-hidden bg-white/[0.04] block"
                   target="_blank"
                   href={home}
                   title={desc}
                   aria-label={`访问${name}网站`}
                   rel="noopener noreferrer"
-                  style={{
-                    backgroundImage: iconUrl ? `url(${iconUrl})` : undefined,
-                  }}
-                />
+                >
+                  {iconUrl && (
+                    <img
+                      src={iconUrl}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      className="w-full h-full object-cover"
+                      onError={e => e.currentTarget.style.display = "none"}
+                    />
+                  )}
+                </a>
               )
             : (
                 <div
-                  className="w-7 h-7 rounded-full bg-cover bg-center flex-shrink-0 border border-white/10"
+                  className="w-7 h-7 rounded-full flex-shrink-0 border border-white/10 overflow-hidden bg-white/[0.04]"
                   title={desc}
                   aria-hidden="true"
-                  style={{
-                    backgroundImage: iconUrl ? `url(${iconUrl})` : undefined,
-                  }}
-                />
+                >
+                  {iconUrl && (
+                    <img
+                      src={iconUrl}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      className="w-full h-full object-cover"
+                      onError={e => e.currentTarget.style.display = "none"}
+                    />
+                  )}
+                </div>
               )}
           <div className="flex flex-col min-w-0">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-sm font-semibold text-white/90 truncate" title={desc}>
+              <h2 className="text-sm font-semibold text-white/90 truncate" title={desc}>
                 {name}
-              </span>
+              </h2>
               {title && title.trim().toLowerCase() !== name.trim().toLowerCase() && (
                 <span className="text-xs text-neutral-400 truncate">{title}</span>
               )}
@@ -212,7 +228,7 @@ function NewsCard({ id, setHandleRef, order, readerColumn, readerState, waitForB
             className={$(
               "btn min-w-11 min-h-11 flex items-center justify-center rounded transition-all duration-200",
               (isFetching || isRefreshing) ? "op-50" : "op-50 hover:op-90",
-              limitReached && "op-10 cursor-not-allowed hover:op-10",
+              limitReached && "op-35 cursor-not-allowed hover:op-35",
             )}
             onClick={handleSingleRefresh}
           >
@@ -323,21 +339,18 @@ function DiffNumber({ diff }: { diff: number }) {
       setShown(false)
     }, 5000)
     return () => clearTimeout(timer)
-  }, [setShown, diff])
+  }, [diff])
 
+  if (!shown) return null
   return (
-    <AnimatePresence>
-      {shown && (
-        <motion.span
-          initial={{ opacity: 0, y: -15 }}
-          animate={{ opacity: 0.5, y: -7 }}
-          exit={{ opacity: 0, y: -15 }}
-          className={$("absolute left-0 text-[10px]", diff < 0 ? "text-green-400/70" : "text-red-400/70")}
-        >
-          {diff > 0 ? `+${diff}` : diff}
-        </motion.span>
+    <span
+      className={$(
+        "absolute left-0 -top-2 text-[10px] opacity-60 transition-opacity duration-300",
+        diff < 0 ? "text-green-400/70" : "text-red-400/70",
       )}
-    </AnimatePresence>
+    >
+      {diff > 0 ? `+${diff}` : diff}
+    </span>
   )
 }
 

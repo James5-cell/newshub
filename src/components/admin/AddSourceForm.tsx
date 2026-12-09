@@ -1,6 +1,5 @@
 import { useRef, useState } from "react"
 import { useBlocker } from "@tanstack/react-router"
-import { AnimatePresence, motion } from "framer-motion"
 import {
   type AdminSource,
   getAuthHeaders,
@@ -50,7 +49,7 @@ export function AddSourceForm({ onSubmit, onCancelEdit, editingSource, isLoading
     disabled: !dirty,
     enableBeforeUnload: dirty,
     shouldBlockFn: ({ current, next }) =>
-      current.pathname !== next.pathname && !window.confirm("尚有未儲存的變更。要捨棄草稿並離開嗎？"),
+      current.pathname !== next.pathname && !window.confirm("尚有未保存的更改。要舍弃草稿并离开吗？"),
   })
 
   const handleDiscover = async () => {
@@ -72,10 +71,10 @@ export function AddSourceForm({ onSubmit, onCancelEdit, editingSource, isLoading
         if (res.title && !name) setName(res.title)
         if (res.feeds.length === 1) setFeedUrl(res.feeds[0].url)
       } else {
-        setDiscoverError("未找到任何訂閱源，請點擊下方進階設定手動輸入訂閱網址。")
+        setDiscoverError("未找到任何订阅源，请点击下方进阶设置手动输入订阅网址。")
       }
     } catch (err: any) {
-      setDiscoverError(err.message || "解析連結失敗，請點擊下方進階設定手動輸入網址。")
+      setDiscoverError(err.message || "解析链接失败，请点击下方进阶设置手动输入网址。")
     } finally {
       setIsDiscovering(false)
     }
@@ -124,7 +123,7 @@ export function AddSourceForm({ onSubmit, onCancelEdit, editingSource, isLoading
       <fieldset disabled={isLoading} className="min-w-0">
         <div className="flex items-center justify-between mb-6">
           <h2 className="text-sm font-medium op-70">
-            {editingSource ? `編輯：${editingSource.name}` : "新增來源"}
+            {editingSource ? `编辑：${editingSource.name}` : "新增来源"}
           </h2>
           <button
             type="button"
@@ -138,7 +137,7 @@ export function AddSourceForm({ onSubmit, onCancelEdit, editingSource, isLoading
         <div className="flex flex-col gap-5">
           {!editingSource && (
             <div className="border-b border-white/5 pb-5">
-              <label htmlFor="source-discover" className={labelClass}>URL (網站或 RSS/Atom 訂閱連結)</label>
+              <label htmlFor="source-discover" className={labelClass}>URL (网站或 RSS/Atom 订阅链接)</label>
               <div className="flex flex-wrap gap-2">
                 <input
                   id="source-discover"
@@ -156,16 +155,16 @@ export function AddSourceForm({ onSubmit, onCancelEdit, editingSource, isLoading
                     (isDiscovering || !inputUrl.trim()) && "op-20 cursor-not-allowed",
                   )}
                 >
-                  {isDiscovering ? "解析中..." : "解析與發現"}
+                  {isDiscovering ? "解析中..." : "解析与发现"}
                 </button>
               </div>
               {discoverError && (
-                <p className="text-xs text-red-300 mt-1">{discoverError}</p>
+                <p role="alert" className="text-xs text-red-300 mt-1">{discoverError}</p>
               )}
 
               {discoveredFeeds.length > 0 && (
                 <div className="mt-3 bg-white/[0.015] border border-white/5 rounded-md p-3">
-                  <p className="text-xs text-neutral-300 mb-2 font-sans">請選擇訂閱源網址：</p>
+                  <p className="text-xs text-neutral-300 mb-2 font-sans">请选择订阅源网址：</p>
                   <div className="flex flex-col gap-1.5 font-sans">
                     {discoveredFeeds.map(f => (
                       <button
@@ -200,22 +199,22 @@ export function AddSourceForm({ onSubmit, onCancelEdit, editingSource, isLoading
 
           <div className="flex flex-col gap-6">
             <div>
-              <h3 className="text-xs font-semibold text-neutral-300 tracking-wider mb-3">基礎來源</h3>
+              <h3 className="text-xs font-semibold text-neutral-300 tracking-wider mb-3">基础来源</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div>
-                  <label htmlFor="source-name" className={labelClass}>名稱</label>
+                  <label htmlFor="source-name" className={labelClass}>名称</label>
                   <input id="source-name" className={inputClass} placeholder="例如 BBC" value={name} onChange={e => setName(e.target.value)} required />
                 </div>
                 <div>
                   <label htmlFor="source-provider" className={labelClass}>提供商 (Provider)</label>
                   <select id="source-provider" className={inputClass} value={provider} onChange={e => setProvider(e.target.value)}>
-                    <option value="rss">RSS (預設)</option>
+                    <option value="rss">RSS (默认)</option>
                     <option value="buzzing">Buzzing</option>
                     <option value="rsshub">RSSHub</option>
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="source-feed" className={labelClass}>訂閱連結 (Feed URL)</label>
+                  <label htmlFor="source-feed" className={labelClass}>订阅链接 (Feed URL)</label>
                   <input
                     id="source-feed"
                     className={inputClass}
@@ -243,7 +242,7 @@ export function AddSourceForm({ onSubmit, onCancelEdit, editingSource, isLoading
                   </div>
                 ) : (
                   <div>
-                    <label htmlFor="source-home" className={labelClass}>官方網站 (Home URL)</label>
+                    <label htmlFor="source-home" className={labelClass}>官方网站 (Home URL)</label>
                     <input id="source-home" className={inputClass} placeholder="例如 https://example.com/" value={homeUrl} onChange={e => setHomeUrl(e.target.value)} />
                   </div>
                 )}
@@ -251,10 +250,10 @@ export function AddSourceForm({ onSubmit, onCancelEdit, editingSource, isLoading
             </div>
 
             <div className="border-t border-white/5 pt-5">
-              <h3 className="text-xs font-semibold text-neutral-300 tracking-wider mb-3">內容定義</h3>
+              <h3 className="text-xs font-semibold text-neutral-300 tracking-wider mb-3">内容定义</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div>
-                  <label htmlFor="source-type" className={labelClass}>內容類型</label>
+                  <label htmlFor="source-type" className={labelClass}>内容类型</label>
                   <select
                     id="source-type"
                     className={inputClass}
@@ -265,19 +264,19 @@ export function AddSourceForm({ onSubmit, onCancelEdit, editingSource, isLoading
                       setIsMainstream(val === "" ? 1 : 0)
                     }}
                   >
-                    <option value="">新聞 (時間流)</option>
-                    <option value="hottest">最熱 (熱榜)</option>
-                    <option value="realtime">實時 (快訊)</option>
+                    <option value="">新闻 (时间流)</option>
+                    <option value="hottest">最热 (热榜)</option>
+                    <option value="realtime">实时 (快讯)</option>
                   </select>
                 </div>
                 {type === "" && (
                   <div>
-                    <label htmlFor="source-column" className={labelClass}>分類歸屬</label>
+                    <label htmlFor="source-column" className={labelClass}>分类归属</label>
                     <select id="source-column" className={inputClass} value={columnId} onChange={e => setColumnId(e.target.value)}>
-                      <option value="world">國際</option>
-                      <option value="china">國內</option>
+                      <option value="world">国际</option>
+                      <option value="china">国内</option>
                       <option value="tech">科技</option>
-                      <option value="finance">財經</option>
+                      <option value="finance">财经</option>
                     </select>
                   </div>
                 )}
@@ -285,10 +284,10 @@ export function AddSourceForm({ onSubmit, onCancelEdit, editingSource, isLoading
             </div>
 
             <div className="border-t border-white/5 pt-5">
-              <h3 className="text-xs font-semibold text-neutral-300 tracking-wider mb-3">顯示位置 / 分發頁面</h3>
+              <h3 className="text-xs font-semibold text-neutral-300 tracking-wider mb-3">显示位置 / 分发页面</h3>
               <div className="flex gap-3 items-center mt-2 flex-wrap">
                 <span className="text-xs text-white/50 flex items-center gap-1.5 bg-white/5 px-2.5 py-1 rounded">
-                  <span className="i-ph:check text-green-400" /> 全部
+                  <span className="i-ph:check text-green-400" aria-hidden="true" /> 来源
                 </span>
 
                 {type === "" ? (
@@ -304,31 +303,31 @@ export function AddSourceForm({ onSubmit, onCancelEdit, editingSource, isLoading
                       onChange={e => setIsMainstream(e.target.checked ? 1 : 0)}
                       className="accent-white/50 cursor-pointer"
                     />
-                    新聞
+                    新闻
                   </label>
                 ) : (
                   <span className="text-xs text-neutral-400 flex items-center gap-1.5 bg-white/[0.01] border border-white/5 px-2.5 py-1 rounded cursor-not-allowed">
-                    <span className="i-ph:minus text-neutral-500" /> 新聞
+                    <span className="i-ph:minus text-neutral-500" aria-hidden="true" /> 新闻
                   </span>
                 )}
 
                 {(["hottest", "realtime"] as const).map((targetType) => {
-                  const label = targetType === "hottest" ? "熱榜" : "快訊"
+                  const label = targetType === "hottest" ? "最热" : "实时"
                   return type === targetType ? (
                     <span key={targetType} className="text-xs text-white/80 flex items-center gap-1.5 bg-white/10 border border-white/20 px-2.5 py-1 rounded">
-                      <span className="i-ph:check text-green-400" /> {label}
+                      <span className="i-ph:check text-green-400" aria-hidden="true" /> {label}
                     </span>
                   ) : (
                     <span key={targetType} className="text-xs text-neutral-400 flex items-center gap-1.5 bg-white/[0.01] border border-white/5 px-2.5 py-1 rounded cursor-not-allowed">
-                      <span className="i-ph:minus text-neutral-500" /> {label}
+                      <span className="i-ph:minus text-neutral-500" aria-hidden="true" /> {label}
                     </span>
                   )
                 })}
               </div>
               <p className="text-xs text-neutral-400 mt-2">
                 {type === ""
-                  ? "勾選「新聞」後，該來源的內容會分發至首頁的「新聞」主分頁，否則僅會出現在「分類歸屬」和「全部」分頁。"
-                  : `內容類型為「${type === "hottest" ? "熱榜" : "快訊"}」，系統將自動分發到對應頁面，無需手動配置。`}
+                  ? "勾选「新闻」后，该来源的内容会分发至首页的「新闻」主分页，否则仅会出现在「分类归属」和「来源」分页。"
+                  : `内容类型为「${type === "hottest" ? "最热" : "实时"}」，系统将自动分发到对应页面，无需手动配置。`}
               </p>
             </div>
           </div>
@@ -340,49 +339,41 @@ export function AddSourceForm({ onSubmit, onCancelEdit, editingSource, isLoading
           aria-expanded={showAdvanced}
           className="mt-5 min-h-11 text-sm text-neutral-300 hover:text-white"
         >
-          {showAdvanced ? "收起進階設定" : "進階設定"}
+          {showAdvanced ? "收起进阶设置" : "进阶设置"}
         </button>
 
-        <AnimatePresence>
-          {showAdvanced && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: "auto", opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.25, ease: "easeInOut" }}
-              className="overflow-hidden"
-            >
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 mt-4 pt-4 border-t border-white/5">
-                {provider === "buzzing" && (
-                  <div>
-                    <label htmlFor="source-home" className={labelClass}>官方網站 (Home URL)</label>
-                    <input id="source-home" className={inputClass} placeholder="例如 https://example.com/" value={homeUrl} onChange={e => setHomeUrl(e.target.value)} />
-                  </div>
-                )}
+        {showAdvanced && (
+          <div className="overflow-hidden">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 mt-4 pt-4 border-t border-white/5">
+              {provider === "buzzing" && (
                 <div>
-                  <label htmlFor="source-color" className={labelClass}>顏色</label>
-                  <select id="source-color" className={inputClass} value={color} onChange={e => setColor(e.target.value)}>
-                    {SOURCE_COLORS.map(c => (
-                      <option key={c} value={c}>{c}</option>
-                    ))}
-                  </select>
+                  <label htmlFor="source-home" className={labelClass}>官方网站 (Home URL)</label>
+                  <input id="source-home" className={inputClass} placeholder="例如 https://example.com/" value={homeUrl} onChange={e => setHomeUrl(e.target.value)} />
                 </div>
-                <div>
-                  <label htmlFor="source-weight" className={labelClass}>排序權重</label>
-                  <input id="source-weight" type="number" className={inputClass} value={priorityWeight} onChange={e => setPriorityWeight(Number(e.target.value) || 0)} />
-                </div>
-                <div>
-                  <label htmlFor="source-tags" className={labelClass}>標籤 (Tags)</label>
-                  <input id="source-tags" className={inputClass} value={tags} placeholder="ai, web3" onChange={e => setTags(e.target.value)} />
-                </div>
-                <div>
-                  <label htmlFor="source-badge" className={labelClass}>Badge 標籤</label>
-                  <input id="source-badge" className={inputClass} value={badgeLabel} placeholder="—" onChange={e => setBadgeLabel(e.target.value)} />
-                </div>
+              )}
+              <div>
+                <label htmlFor="source-color" className={labelClass}>颜色</label>
+                <select id="source-color" className={inputClass} value={color} onChange={e => setColor(e.target.value)}>
+                  {SOURCE_COLORS.map(c => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
               </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+              <div>
+                <label htmlFor="source-weight" className={labelClass}>排序权重</label>
+                <input id="source-weight" type="number" className={inputClass} value={priorityWeight} onChange={e => setPriorityWeight(Number(e.target.value) || 0)} />
+              </div>
+              <div>
+                <label htmlFor="source-tags" className={labelClass}>标签 (Tags)</label>
+                <input id="source-tags" className={inputClass} value={tags} placeholder="ai, web3" onChange={e => setTags(e.target.value)} />
+              </div>
+              <div>
+                <label htmlFor="source-badge" className={labelClass}>Badge 标签</label>
+                <input id="source-badge" className={inputClass} value={badgeLabel} placeholder="—" onChange={e => setBadgeLabel(e.target.value)} />
+              </div>
+            </div>
+          </div>
+        )}
 
         {error && (
           <p role="alert" className="mt-4 text-sm text-red-300">
@@ -400,7 +391,7 @@ export function AddSourceForm({ onSubmit, onCancelEdit, editingSource, isLoading
               submitDisabled && "op-20 cursor-not-allowed",
             )}
           >
-            {isLoading ? "處理中..." : editingSource ? "儲存" : "新增"}
+            {isLoading ? "处理中..." : editingSource ? "保存" : "新增"}
           </button>
         </div>
       </fieldset>

@@ -1,0 +1,14 @@
+.git
+.gitignore
+.env
+.env.*
+env.server
+wrangler.toml
+.data
+.wrangler
+.repowise
+.tanstack
+node_modules
+dist
+screenshots
+*.log

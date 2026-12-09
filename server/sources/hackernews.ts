@@ -10,10 +10,11 @@ interface HNApiResponse {
   }[]
 }
 
-export default defineSource(async () => {
+export default defineSource(async (context) => {
   const baseURL = "https://news.ycombinator.com"
   const data = await myFetch<HNApiResponse>(
     "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=30",
+    { signal: context?.signal },
   )
 
   const news: NewsItem[] = []

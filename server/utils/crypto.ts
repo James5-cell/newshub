@@ -3,13 +3,17 @@ import { subtle as _ } from "uncrypto"
 
 type T = typeof crypto.subtle
 const subtle: T = _
+let supportsSubtleMd5: boolean | undefined
 
 export async function md5(s: string) {
+  if (supportsSubtleMd5 === false) return _md5(s)
   try {
-    // https://developers.cloudflare.com/workers/runtime-apis/web-crypto/
-    // cloudflare worker support md5
-    return await myCrypto(s, "MD5")
+    // Cloudflare Workers WebCrypto supports MD5; Node.js does not.
+    const digest = await myCrypto(s, "MD5")
+    supportsSubtleMd5 = true
+    return digest
   } catch {
+    supportsSubtleMd5 = false
     return _md5(s)
   }
 }

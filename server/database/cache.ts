@@ -30,7 +30,7 @@ export class Cache {
         updated = excluded.updated
       WHERE cache.updated <= excluded.updated
     `).run(key, JSON.stringify(value), now)
-    logger.success(`set ${key} cache`)
+    logger.debug?.(`set ${key} cache`)
     return now
   }
 
@@ -39,7 +39,7 @@ export class Cache {
     if (row) {
       try {
         const items = JSON.parse(row.data) as NewsItem[]
-        logger.success(`get ${key} cache`)
+        logger.debug?.(`get ${key} cache`)
         return {
           id: row.id,
           updated: row.updated,
@@ -71,7 +71,7 @@ export class Cache {
      * }
      */
     if (rows?.length) {
-      logger.success(`get entire (...) cache`)
+      logger.debug?.(`get entire (${rows.length}) cache`)
       const result: CacheInfo[] = []
       for (const row of rows) {
         try {
@@ -88,6 +88,22 @@ export class Cache {
     } else {
       return []
     }
+  }
+
+  async getUpdatedTimes(keys: string[]): Promise<Map<string, number>> {
+    const result = new Map<string, number>()
+    if (!keys.length) return result
+    for (let offset = 0; offset < keys.length; offset += 80) {
+      const batch = keys.slice(offset, offset + 80)
+      const res = await this.db.prepare(`SELECT id, updated FROM cache WHERE id IN (${batch.map(() => "?").join(",")})`).all(...batch) as any
+      const rows = ((res?.results ?? res) as Array<{ id: string, updated: number }>) ?? []
+      for (const row of rows) {
+        if (typeof row.id === "string" && typeof row.updated === "number") {
+          result.set(row.id, row.updated)
+        }
+      }
+    }
+    return result
   }
 
   async delete(key: string) {

@@ -65,4 +65,18 @@ describe("reader preference sync", () => {
     }))
     expect(response.status).toBe(400)
   })
+
+  it("selects user type in getUser and atomically upserts email on concurrent addUser calls", async () => {
+    const table = new UserTable(db)
+    await Promise.all([
+      table.addUser("concurrent-user", "one@example.org", "github"),
+      table.addUser("concurrent-user", "two@example.org", "github"),
+    ])
+    const saved = await table.getUser("concurrent-user")
+    expect(saved?.type).toBe("github")
+    await table.addUser("concurrent-user", "updated@example.org", "github")
+    const updated = await table.getUser("concurrent-user")
+    expect(updated?.email).toBe("updated@example.org")
+    expect(updated?.type).toBe("github")
+  })
 })

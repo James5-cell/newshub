@@ -1,0 +1,17 @@
+name = "newshub"
+pages_build_output_dir = "dist/output/public"
+compatibility_date = "2024-10-03"
+
+[[d1_databases]]
+binding = "NEWSNOW_DB"
+database_name = "your-d1-database-name"
+database_id = "your-d1-database-id"
+
+[vars]
+CF_PAGES = "1"
+INIT_TABLE = "false"
+# Optional analytics
+# VITE_GA_ROLLUP_ID = ""
+# VITE_GA_PROJECT_ID = ""
+# VITE_UMAMI_WEBSITE_ID = ""
+# VITE_UMAMI_SCRIPT_URL = ""

@@ -39,7 +39,7 @@ export function SourceRow({ source, onToggle, onDelete, onEdit, isUpdating }: {
             <span className="text-xs px-1.5 py-0.5 rounded bg-white/5 text-neutral-400">停用</span>
           )}
           {source.is_mainstream_media === 1 && (
-            <span className="text-xs px-1.5 py-0.5 rounded bg-white/5 text-neutral-400">新聞</span>
+            <span className="text-xs px-1.5 py-0.5 rounded bg-white/5 text-neutral-400">新闻</span>
           )}
           {source.priority_weight !== undefined && source.priority_weight !== 0 && (
             <span className="text-xs px-1.5 py-0.5 rounded bg-white/5 text-neutral-400 font-mono">{source.priority_weight}</span>
@@ -57,18 +57,20 @@ export function SourceRow({ source, onToggle, onDelete, onEdit, isUpdating }: {
           onClick={event => onEdit(event.currentTarget)}
           disabled={isUpdating}
           className="grid h-11 w-11 place-items-center rounded-md text-neutral-300 hover:bg-white/8"
-          title="編輯"
+          title="编辑"
+          aria-label={`编辑${source.name}`}
         >
-          <span className="i-ph:pencil-simple-duotone text-sm inline-block" />
+          <span className="i-ph:pencil-simple-duotone text-sm inline-block" aria-hidden="true" />
         </button>
         <button
           type="button"
           onClick={onDelete}
           disabled={isUpdating}
           className="grid h-11 w-11 place-items-center rounded-md text-neutral-400 hover:text-red-400 hover:bg-red-500/10"
-          title="刪除"
+          title="删除"
+          aria-label={`删除${source.name}`}
         >
-          <span className="i-ph:trash-duotone text-sm inline-block" />
+          <span className="i-ph:trash-duotone text-sm inline-block" aria-hidden="true" />
         </button>
       </div>
 

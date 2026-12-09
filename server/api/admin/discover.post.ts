@@ -31,12 +31,9 @@ function isDirectFeedUrl(targetUrl: string): boolean {
 function isDirectFeedBody(response: unknown): boolean {
   if (typeof response !== "string") return false
   const trimmed = response.trim()
-  return trimmed.startsWith("<?xml")
-    || trimmed.startsWith("<rss")
-    || trimmed.includes("<feed")
-    || trimmed.includes("<channel")
-    || trimmed.startsWith("{")
-    || trimmed.startsWith("[")
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) return true
+  const withoutProlog = trimmed.replace(/^\uFEFF?(?:\s*(?:<\?xml[\s\S]*?\?>|<!--[\s\S]*?-->))*\s*/i, "")
+  return /^(?:<rss\b|<feed\b|<rdf:RDF\b)/i.test(withoutProlog)
 }
 
 function buildDirectFeedResponse(targetUrl: string, isRssHub: boolean, note?: string) {
@@ -135,18 +132,19 @@ export default defineEventHandler(async (event) => {
 
     let response: unknown
     try {
-      response = await fetchFeed(targetUrl)
+      response = await fetchFeed(targetUrl, undefined, 2 * 1024 * 1024)
     } catch (err: any) {
+      logger.warn?.(`Admin feed discover failed for ${targetUrl}:`, err)
       if (isRssHub || directUrl) {
-        const statusOrMsg = err.statusCode || err.message
+        const statusHint = err.statusCode ? `HTTP ${err.statusCode}` : "请求失败"
         const note = isRssHub
-          ? `獲取失敗 (${statusOrMsg})。rsshub.app 公共實例有嚴格的爬蟲限制，建議在「提供商」中選擇 RSSHub 後直接新增。`
-          : `獲取失敗 (${statusOrMsg})，但格式為訂閱源，可直接新增。`
+          ? `获取失败 (${statusHint})。rsshub.app 公共实例有严格的爬虫限制，建议在「提供商」中选择 RSSHub 后直接新增。`
+          : `获取失败 (${statusHint})，但格式为订阅源，可直接新增。`
         return buildDirectFeedResponse(targetUrl, isRssHub, note)
       }
       throw createError({
-        statusCode: err.statusCode || 500,
-        message: `請求目標 URL 失敗: ${err.message || String(err)}`,
+        statusCode: err.statusCode || 502,
+        message: "无法访问目标 URL，请确认地址可公开访问且内容未超出大小限制",
       })
     }
 

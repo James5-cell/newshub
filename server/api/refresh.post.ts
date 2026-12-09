@@ -1,6 +1,6 @@
 import process from "node:process"
 import { type H3Event, createError, defineEventHandler, readBody, setHeader } from "h3"
-import { MAX_REFRESH_SOURCES, PUBLIC_REFRESH_LIMIT, PUBLIC_REFRESH_WINDOW, REFRESH_BATCH_SIZE } from "@shared/refresh-policy"
+import { ADMIN_REFRESH_LIMIT, MAX_REFRESH_SOURCES, PUBLIC_REFRESH_LIMIT, PUBLIC_REFRESH_WINDOW, REFRESH_BATCH_SIZE } from "@shared/refresh-policy"
 import type { RefreshResponse } from "@shared/types"
 import { getUserRefreshLimitsTable } from "#/database/status"
 import { isAdminUser } from "#/utils/admin-auth"
@@ -50,7 +50,7 @@ async function handleAdminForceRefresh(event: H3Event, ids: string[]) {
   return {
     status: "success",
     results,
-    rateLimit: { count: updatedLimit.count, limit: 50, resetAt: updatedLimit.reset_at },
+    rateLimit: { count: updatedLimit.count, limit: ADMIN_REFRESH_LIMIT, resetAt: updatedLimit.reset_at },
   }
 }
 

@@ -3,8 +3,9 @@ import * as cheerio from "cheerio"
 import iconv from "iconv-lite"
 import type { NewsItem } from "@shared/types"
 
-export default defineSource(async () => {
+export default defineSource(async (context) => {
   const response: ArrayBuffer = await myFetch("https://www.zaochenbao.com/realtime/", {
+    signal: context?.signal,
     responseType: "arrayBuffer",
   })
   const base = "https://www.zaochenbao.com"
@@ -18,13 +19,15 @@ export default defineSource(async () => {
     const title = a.find(".eps")?.text()
     const date = a.find(".pdt10")?.text().replace(/-\s/g, " ")
     if (url && title && date) {
+      const parsed = parseRelativeDate(date, "Asia/Shanghai")
+      const pubDate = parsed instanceof Date ? parsed.valueOf() : undefined
       news.push({
         url: base + url,
         title,
         id: url,
-        pubDate: parseRelativeDate(date, "Asia/Shanghai").valueOf(),
+        pubDate,
       })
     }
   })
-  return news.sort((m, n) => n.pubDate! > m.pubDate! ? 1 : -1)
+  return news.sort((m, n) => Number(n.pubDate ?? 0) - Number(m.pubDate ?? 0))
 })

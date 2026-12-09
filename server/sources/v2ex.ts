@@ -16,17 +16,21 @@ interface Res {
   }[]
 }
 
-const share = defineSource(async () => {
-  const res = await Promise.all(["create", "ideas", "programmer", "share"]
-    .map(k => myFetch(`https://www.v2ex.com/feed/${k}.json`) as Promise<Res>))
-  return res.map(k => k.items).flat().map(k => ({
+const share = defineSource(async (context) => {
+  const settled = await Promise.allSettled(["create", "ideas", "programmer", "share"]
+    .map(k => myFetch(`https://www.v2ex.com/feed/${k}.json`, { signal: context?.signal }) as Promise<Res>))
+  const feeds = settled
+    .filter((r): r is PromiseFulfilledResult<Res> => r.status === "fulfilled" && Array.isArray(r.value?.items))
+    .map(r => r.value)
+  if (!feeds.length) throw new Error("All V2EX feeds failed")
+  return feeds.flatMap(k => k.items).map(k => ({
     id: k.id,
     title: k.title,
     extra: {
       date: k.date_modified ?? k.date_published,
     },
     url: k.url,
-  })).sort((m, n) => m.extra.date < n.extra.date ? 1 : -1)
+  })).sort((m, n) => Date.parse(n.extra.date || "") - Date.parse(m.extra.date || ""))
 })
 
 export default defineSource({

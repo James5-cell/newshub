@@ -3,6 +3,12 @@ import { type SourceOverrideTable, getOverrideTable } from "#/database/source-co
 import { assertAdmin } from "#/utils/admin-auth"
 
 function parseOverrideTraits(body: Record<string, any>) {
+  const hasAnyTrait = body.is_mainstream_media !== undefined
+    || body.priority_weight !== undefined
+    || body.tags !== undefined
+    || body.badge_label !== undefined
+  if (!hasAnyTrait) return undefined
+
   let tags: string | undefined
   if (body.tags !== undefined) {
     try {
@@ -17,11 +23,34 @@ function parseOverrideTraits(body: Record<string, any>) {
     }
   }
 
+  let isMainstreamMedia: number | undefined
+  if (body.is_mainstream_media !== undefined) {
+    const num = Number(body.is_mainstream_media)
+    if (!Number.isInteger(num) || num < -1 || num > 1) {
+      throw createError({ statusCode: 400, message: "is_mainstream_media must be -1, 0, or 1" })
+    }
+    isMainstreamMedia = num
+  }
+
+  let priorityWeight: number | undefined
+  if (body.priority_weight !== undefined) {
+    const num = Number(body.priority_weight)
+    if (!Number.isFinite(num) || num < -10000 || num > 10000) {
+      throw createError({ statusCode: 400, message: "priority_weight must be a finite number" })
+    }
+    priorityWeight = Math.trunc(num)
+  }
+
+  let badgeLabel: string | undefined
+  if (body.badge_label !== undefined) {
+    badgeLabel = (body.badge_label ?? "").toString().trim().slice(0, 64)
+  }
+
   return {
-    is_mainstream_media: body.is_mainstream_media !== undefined ? Number(body.is_mainstream_media) : undefined,
-    priority_weight: body.priority_weight !== undefined ? Number(body.priority_weight) : undefined,
+    is_mainstream_media: isMainstreamMedia,
+    priority_weight: priorityWeight,
     tags,
-    badge_label: body.badge_label !== undefined ? (body.badge_label ?? "").toString().trim() : undefined,
+    badge_label: badgeLabel,
   }
 }
 
@@ -47,17 +76,21 @@ async function handlePutOverride(table: SourceOverrideTable, body: any) {
     if (bulkResult) return bulkResult
   }
 
-  if (!body || !body.id) {
-    throw createError({ statusCode: 400, message: "id is required in body" })
+  if (!body || typeof body.id !== "string" || !body.id.trim() || body.id.length > 120) {
+    throw createError({ statusCode: 400, message: "valid id string is required in body" })
   }
 
   if (body.is_deleted !== undefined) {
-    await table.setDeleted(body.id, Number(body.is_deleted))
-    return { success: true, id: body.id, is_deleted: body.is_deleted }
+    const del = Number(body.is_deleted)
+    if (del !== 0 && del !== 1) {
+      throw createError({ statusCode: 400, message: "is_deleted must be 0 or 1" })
+    }
+    await table.setDeleted(body.id, del)
+    return { success: true, id: body.id, is_deleted: del }
   }
 
-  if (typeof body.is_hidden !== "number") {
-    throw createError({ statusCode: 400, message: "id and is_hidden are required in body" })
+  if (body.is_hidden !== 0 && body.is_hidden !== 1) {
+    throw createError({ statusCode: 400, message: "id and binary is_hidden (0 or 1) are required in body" })
   }
 
   const traits = parseOverrideTraits(body)
@@ -72,7 +105,7 @@ export default defineEventHandler(async (event) => {
     assertAdmin(event)
     setHeader(event, "Cache-Control", "no-store")
     const table = await getOverrideTable()
-    if (!table) throw createError({ statusCode: 500, message: "Database unavailable" })
+    if (!table) throw createError({ statusCode: 503, message: "Database unavailable" })
     return await table.getAll()
   }
 
@@ -80,7 +113,7 @@ export default defineEventHandler(async (event) => {
     assertAdmin(event)
     const body = await readBody(event).catch(() => null)
     const table = await getOverrideTable()
-    if (!table) throw createError({ statusCode: 500, message: "Database unavailable" })
+    if (!table) throw createError({ statusCode: 503, message: "Database unavailable" })
     return await handlePutOverride(table, body)
   }
 

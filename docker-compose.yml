@@ -1,11 +1,11 @@
 services:
-  newsnow:
-    image: ghcr.io/ourongxing/newsnow:latest
-    container_name: newsnow
+  newshub:
+    build: .
+    container_name: newshub
     ports:
-      - '4444:4444'
+      - "4444:4444"
     volumes:
-      - newsnow_data:/usr/app/.data
+      - newshub_data:/usr/app/.data
     environment:
       - HOST=0.0.0.0
       - PORT=4444
@@ -13,10 +13,13 @@ services:
       - G_CLIENT_ID=
       - G_CLIENT_SECRET=
       - JWT_SECRET=
+      - ADMIN_GITHUB_ID=
+      - CRON_SECRET=
       - INIT_TABLE=true
       - ENABLE_CACHE=true
+      - TRUST_PROXY=false
       - PRODUCTHUNT_API_TOKEN=
 
 volumes:
-  newsnow_data:
-    name: newsnow_data
+  newshub_data:
+    name: newshub_data

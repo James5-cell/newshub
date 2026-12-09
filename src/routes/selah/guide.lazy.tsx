@@ -1,6 +1,6 @@
-import { useTitle } from "react-use"
 import { Link, createLazyFileRoute } from "@tanstack/react-router"
 import { SELAH_CWS_URLS } from "../../utils/selah-cws"
+import { usePageMeta } from "~/hooks/useClientUtils"
 
 export const Route = createLazyFileRoute("/selah/guide")({
   component: SelahGuidePage,
@@ -131,7 +131,11 @@ const CONTEXT_SCENARIOS = [
 ]
 
 function SelahGuidePage() {
-  useTitle("Selah 使用指南 | NewsHub")
+  usePageMeta({
+    title: "Selah 使用指南 | NewsHub",
+    description: "按具体阅读场景查找与搭配 Selah 阅读扩展工具的操作指南。",
+    canonicalPath: "/selah/guide",
+  })
   const [checklist, setChecklist] = useState<Record<string, boolean>>({
     step1: false,
     step2: false,
@@ -182,7 +186,7 @@ function SelahGuidePage() {
                 key={st.id}
                 className={$(
                   "p-3 rounded-lg border transition-all cursor-pointer flex flex-col justify-between min-h-[72px]",
-                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400",
+                  "focus-within:outline-none focus-within:ring-2 focus-within:ring-red-400",
                   checked
                     ? "bg-white/10 border-red-500/40 text-white"
                     : "bg-white/[0.02] border-white/10 text-neutral-300 hover:border-white/20"
@@ -210,7 +214,7 @@ function SelahGuidePage() {
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-white/[0.06] pb-4">
               <div className="flex items-start gap-3">
                 <div className="w-9 h-9 rounded-lg bg-red-500/10 border border-red-500/20 flex items-center justify-center text-red-400 flex-shrink-0 mt-0.5">
-                  <span className={`${sc.icon} text-xl`} />
+                  <span className={`${sc.icon} text-xl`} aria-hidden="true" />
                 </div>
                 <div>
                   <h2 className="text-base md:text-lg font-bold text-white tracking-tight mt-0.5">
@@ -230,7 +234,7 @@ function SelahGuidePage() {
                     className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-red-500/20 border border-red-500/30 text-xs font-medium text-red-300 hover:bg-red-500/30 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
                   >
                     <span>打开 NewsHub</span>
-                    <span className="i-ph:arrow-right-bold text-[10px]" />
+                    <span className="i-ph:arrow-right-bold text-[10px]" aria-hidden="true" />
                   </Link>
                 ) : (
                   <a
@@ -240,7 +244,7 @@ function SelahGuidePage() {
                     className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-red-500/20 border border-red-500/30 text-xs font-medium text-red-300 hover:bg-red-500/30 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
                   >
                     <span>前往 Chrome 应用商店</span>
-                    <span className="i-ph:arrow-square-out-duotone text-xs" />
+                    <span className="i-ph:arrow-square-out-duotone text-xs" aria-hidden="true" />
                   </a>
                 )}
               </div>
@@ -270,7 +274,7 @@ function SelahGuidePage() {
       {/* Footer Navigation CTA */}
       <section className="p-6 rounded-xl bg-white/[0.02] border border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
         <div>
-          <h3 className="text-base font-semibold text-white">找到适合你当前阅读情境的工具了吗？</h3>
+          <h2 className="text-base font-semibold text-white">找到适合你当前阅读情境的工具了吗？</h2>
           <p className="text-xs text-neutral-400 mt-0.5">
             可随时前往扩展清单查看完整分工说明与对应 Chrome Web Store 安装入口。
           </p>
@@ -278,11 +282,11 @@ function SelahGuidePage() {
 
         <div className="flex items-center gap-3 flex-shrink-0">
           <Link
-            to={"/selah/extensions" as any}
+            to="/selah/extensions"
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-red-500/20 border border-red-500/30 text-xs font-medium text-red-300 hover:bg-red-500/30 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400/80"
           >
             <span>浏览扩展清单</span>
-            <span className="i-ph:arrow-right-bold text-[10px]" />
+            <span className="i-ph:arrow-right-bold text-[10px]" aria-hidden="true" />
           </Link>
         </div>
       </section>

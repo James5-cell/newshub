@@ -1,13 +1,19 @@
-FROM node:20.12.2-alpine AS builder
+FROM node:22-alpine AS builder
 WORKDIR /usr/src
-COPY . .
+RUN apk add --no-cache python3 make g++
 RUN corepack enable
-RUN pnpm install
+COPY package.json pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY . .
 RUN pnpm run build
 
-FROM node:20.12.2-alpine
+FROM node:22-alpine
 WORKDIR /usr/app
-COPY --from=builder /usr/src/dist/output ./output
+RUN mkdir -p /usr/app/.data && chown -R node:node /usr/app
+COPY --from=builder --chown=node:node /usr/src/dist/output ./output
 ENV HOST=0.0.0.0 PORT=4444 NODE_ENV=production
-EXPOSE $PORT
+EXPOSE 4444
+USER node
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:4444/api/health || exit 1
 CMD ["node", "output/server/index.mjs"]

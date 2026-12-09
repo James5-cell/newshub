@@ -1,11 +1,10 @@
 import type { NewsItem } from "@shared/types"
 import { load } from "cheerio"
-import dayjs from "dayjs/esm"
 
-const quick = defineSource(async () => {
+const quick = defineSource(async (context) => {
   const baseURL = "https://www.36kr.com"
   const url = `${baseURL}/newsflashes`
-  const response = await myFetch(url) as any
+  const response = await myFetch(url, { signal: context?.signal }) as any
   const $ = load(response)
   const news: NewsItem[] = []
   const $items = $(".newsflash-item")
@@ -16,12 +15,13 @@ const quick = defineSource(async () => {
     const title = $a.text()
     const relativeDate = $el.find(".time").text()
     if (url && title && relativeDate) {
+      const parsedDate = parseRelativeDate(relativeDate, "Asia/Shanghai")
       news.push({
         url: `${baseURL}${url}`,
         title,
         id: url,
         extra: {
-          date: parseRelativeDate(relativeDate, "Asia/Shanghai").valueOf(),
+          date: parsedDate instanceof Date ? parsedDate.valueOf() : undefined,
         },
       })
     }
@@ -30,16 +30,17 @@ const quick = defineSource(async () => {
   return news
 })
 
-const renqi = defineSource(async () => {
+const renqi = defineSource(async (context) => {
   const baseURL = "https://36kr.com"
-  const formatted = dayjs().format("YYYY-MM-DD")
+  const formatted = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai" }).format(new Date())
   const url = `${baseURL}/hot-list/renqi/${formatted}/1`
 
   const response = await myFetch<any>(url, {
+    signal: context?.signal,
     headers: {
       "User-Agent":
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36",
-      "Referer": "https://www.freebuf.com/",
+      "Referer": "https://36kr.com/",
       "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
     },
   })

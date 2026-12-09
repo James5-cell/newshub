@@ -1,4 +1,5 @@
 import { type CSSProperties, useEffect, useRef, useState } from "react"
+import { safeStorage } from "@shared/storage"
 import { mascotConfig } from "~/mascot.config"
 import { MascotEngine, type MascotSignal, type MascotSnapshot } from "~/mascot/engine"
 import "~/mascot/mascot.css"
@@ -22,14 +23,21 @@ export function NewsNowMascot() {
   const signalsRef = useRef<MascotSignal[]>([])
   const buttonRef = useRef<HTMLButtonElement>(null)
   const dockRef = useRef<HTMLElement>(null)
+  const rectCacheRef = useRef<{ left: number, top: number, width: number, height: number } | null>(null)
   const [renderPaused, setRenderPaused] = useState(false)
 
   useEffect(() => {
-    let storage: Storage | null = null
-    try { storage = window.localStorage } catch { /* Storage is optional. */ }
-    const engine = new MascotEngine(storage, Date.now())
+    const engine = new MascotEngine(safeStorage, Date.now())
     setSnapshot(engine.snapshot())
     engine.consumeChanged()
+
+    const updateCachedRect = () => {
+      const box = buttonRef.current?.getBoundingClientRect()
+      if (box) {
+        rectCacheRef.current = { left: box.left, top: box.top, width: box.width, height: box.height }
+      }
+    }
+    updateCachedRect()
 
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const readTheme = () => {
@@ -52,9 +60,33 @@ export function NewsNowMascot() {
         lastScrollPosition = next
       }
     }
+
     let lastPointer = { x: 0, y: 0, at: 0 }
     let lastPointerActivityAt = 0
     let lastPointerSampleAt = 0
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let intersecting = true
+    let step: () => void
+
+    const scheduleNext = () => {
+      if (timer !== undefined) clearTimeout(timer)
+      if (document.hidden || !intersecting) {
+        timer = undefined
+        return
+      }
+      const delay = engine.nextWakeDelayMs(Date.now(), motionQuery.matches)
+      timer = setTimeout(step, delay)
+    }
+
+    step = () => {
+      const now = Date.now()
+      engine.tick(now, signalsRef.current.splice(0), motionQuery.matches)
+      if (engine.consumeChanged()) {
+        setSnapshot(engine.snapshot())
+      }
+      scheduleNext()
+    }
+
     const onPointerMove = (event: PointerEvent) => {
       const now = Date.now()
       if (now - lastPointerSampleAt < mascotConfig.scheduler.tickMs) return
@@ -67,38 +99,50 @@ export function NewsNowMascot() {
       const elapsed = now - lastPointer.at
       if (lastPointer.at && elapsed > 0) {
         const speed = Math.hypot(current.x - lastPointer.x, current.y - lastPointer.y) / elapsed * 1_000
-        const box = buttonRef.current?.getBoundingClientRect()
+        const box = rectCacheRef.current
         const distance = box
           ? Math.hypot(current.x - (box.left + box.width / 2), current.y - (box.top + box.height / 2))
           : Number.POSITIVE_INFINITY
-        if (speed >= mascotConfig.scheduler.rapidPointerSpeedPxPerSecond && distance < mascotConfig.scheduler.nearbyRadiusPx)
+        if (speed >= mascotConfig.scheduler.rapidPointerSpeedPxPerSecond && distance < mascotConfig.scheduler.nearbyRadiusPx) {
           signalsRef.current.push({ type: "nearby" })
+          step()
+        }
       }
       lastPointer = current
     }
-    let interval: number | undefined
-    let intersecting = true
-    const step = () => {
-      engine.tick(Date.now(), signalsRef.current.splice(0), motionQuery.matches)
-      if (engine.consumeChanged()) setSnapshot(engine.snapshot())
-    }
+
     const onVisibility = () => {
       setRenderPaused(document.hidden || !intersecting)
       signalsRef.current.push({ type: "document_hidden", value: document.hidden })
       step()
-      if (interval !== undefined) window.clearInterval(interval)
-      interval = document.hidden ? undefined : window.setInterval(step, mascotConfig.scheduler.tickMs)
     }
-    const observer = new IntersectionObserver(([entry]) => {
+
+    const intersectionObserver = new IntersectionObserver(([entry]) => {
       intersecting = entry.isIntersecting
       setRenderPaused(document.hidden || !intersecting)
+      if (!document.hidden && intersecting) step()
+      else if (timer !== undefined) {
+        clearTimeout(timer)
+        timer = undefined
+      }
     })
-    if (dockRef.current) observer.observe(dockRef.current)
+    if (dockRef.current) intersectionObserver.observe(dockRef.current)
+
+    const resizeObserver = typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(updateCachedRect)
+      : null
+    if (resizeObserver && buttonRef.current) resizeObserver.observe(buttonRef.current)
+
     const onFullscreen = () => signalsRef.current.push({ type: "fullscreen", value: Boolean(document.fullscreenElement) })
-    const onFocusIn = (event: FocusEvent) => signalsRef.current.push({ type: "busy", value: isEditing(event.target as Element) })
+    const onFocusIn = (event: FocusEvent) => {
+      signalsRef.current.push({ type: "busy", value: isEditing(event.target as Element) })
+      step()
+    }
     const onFocusOut = (event: FocusEvent) => {
-      if (isEditing(event.target as Element) && !isEditing(event.relatedTarget as Element))
+      if (isEditing(event.target as Element) && !isEditing(event.relatedTarget as Element)) {
         signalsRef.current.push({ type: "busy", value: false })
+        step()
+      }
     }
 
     document.addEventListener("visibilitychange", onVisibility)
@@ -107,13 +151,15 @@ export function NewsNowMascot() {
     document.addEventListener("focusout", onFocusOut)
     document.addEventListener("scroll", onScroll, { capture: true, passive: true })
     window.addEventListener("pointermove", onPointerMove, { passive: true })
+    window.addEventListener("resize", updateCachedRect, { passive: true })
     onVisibility()
     onFullscreen()
     signalsRef.current.push({ type: "busy", value: isEditing(document.activeElement) })
 
     return () => {
-      if (interval !== undefined) window.clearInterval(interval)
-      observer.disconnect()
+      if (timer !== undefined) clearTimeout(timer)
+      intersectionObserver.disconnect()
+      resizeObserver?.disconnect()
       themeObserver.disconnect()
       document.removeEventListener("visibilitychange", onVisibility)
       document.removeEventListener("fullscreenchange", onFullscreen)
@@ -121,12 +167,14 @@ export function NewsNowMascot() {
       document.removeEventListener("focusout", onFocusOut)
       document.removeEventListener("scroll", onScroll, true)
       window.removeEventListener("pointermove", onPointerMove)
+      window.removeEventListener("resize", updateCachedRect)
       signalsRef.current = []
     }
   }, [])
 
   const anchorX = () => {
     const box = buttonRef.current?.getBoundingClientRect()
+    if (box) rectCacheRef.current = { left: box.left, top: box.top, width: box.width, height: box.height }
     return box ? (box.left + box.width / 2) / window.innerWidth * 100 : snapshot.xPercent
   }
   const enqueue = (signal: MascotSignal) => signalsRef.current.push(signal)
@@ -143,14 +191,17 @@ export function NewsNowMascot() {
   } as CSSProperties
 
   return (
-    <aside ref={dockRef} data-render-paused={renderPaused || snapshot.mode === "guarded" || snapshot.mode === "shy_wait" ? "true" : "false"} aria-label="NewsNow mascot" className="news-mascot-dock" data-mode={snapshot.mode}
+    <aside ref={dockRef} data-render-paused={renderPaused || snapshot.mode === "guarded" || snapshot.mode === "shy_wait" ? "true" : "false"} aria-label="NewsHub 桌宠" className="news-mascot-dock" data-mode={snapshot.mode}
       data-behavior={snapshot.behavior ?? "idle"} data-theme={theme} style={style}
       onTransitionEnd={(event) => {
-        if (event.target === event.currentTarget && event.propertyName === "transform")
+        if (event.target === event.currentTarget && event.propertyName === "transform") {
+          const box = buttonRef.current?.getBoundingClientRect()
+          if (box) rectCacheRef.current = { left: box.left, top: box.top, width: box.width, height: box.height }
           enqueue({ type: "transition_end" })
+        }
       }}>
       <button ref={buttonRef} type="button" className="news-mascot-button"
-        aria-label="與 NewsNow 桌寵互動"
+        aria-label="与 NewsHub 桌宠互动"
         onPointerEnter={() => enqueue({ type: "hover", anchorX: anchorX() })}
         onClick={() => enqueue({ type: "tap", at: Date.now(), anchorX: anchorX() })}>
         <span className="news-mascot-stage" aria-hidden="true">
@@ -189,16 +240,20 @@ export function NewsNowMascot() {
             </span>
             <span className="news-mascot-eyes">
               {mascotConfig.core.eyes.map((eye) => {
-                const extent=eye.haloRadius+6.5
-                return <span className="news-mascot-eye" key={`${eye.x}-${eye.y}`} style={{
-                  left:`${(eye.x-extent)/mascotConfig.core.width*100}%`,
-                  top:`${(eye.y-extent)/mascotConfig.core.height*100}%`,
-                  width:`${extent*2/mascotConfig.core.width*100}%`,
-                  height:`${extent*2/mascotConfig.core.height*100}%`,
-                }}><svg viewBox={`0 0 ${extent*2} ${extent*2}`}>
-                  <circle className="news-mascot-eye-halo" cx={extent} cy={extent} r={eye.haloRadius}/>
-                  <circle className="news-mascot-eye-moon" cx={extent} cy={extent} r={eye.moonRadius}/>
-                </svg></span>
+                const extent = eye.haloRadius + 6.5
+                return (
+                  <span className="news-mascot-eye" key={`${eye.x}-${eye.y}`} style={{
+                    left: `${(eye.x - extent) / mascotConfig.core.width * 100}%`,
+                    top: `${(eye.y - extent) / mascotConfig.core.height * 100}%`,
+                    width: `${extent * 2 / mascotConfig.core.width * 100}%`,
+                    height: `${extent * 2 / mascotConfig.core.height * 100}%`,
+                  }}>
+                    <svg viewBox={`0 0 ${extent * 2} ${extent * 2}`}>
+                      <circle className="news-mascot-eye-halo" cx={extent} cy={extent} r={eye.haloRadius} />
+                      <circle className="news-mascot-eye-moon" cx={extent} cy={extent} r={eye.moonRadius} />
+                    </svg>
+                  </span>
+                )
               })}
             </span>
             <span className="news-mascot-cheek news-mascot-cheek-left" />

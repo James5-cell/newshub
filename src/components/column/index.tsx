@@ -1,16 +1,22 @@
 import type { FixedColumnID } from "@shared/types"
-import { useTitle } from "react-use"
+import { useLocation } from "@tanstack/react-router"
 import { NavBar } from "../navbar"
 import { Dnd } from "./dnd"
 import { currentColumnIDAtom } from "~/atoms"
+import { usePageMeta } from "~/hooks/useClientUtils"
 
 export function Column({ id }: { id: FixedColumnID }) {
   const [currentColumnID, setCurrentColumnID] = useAtom(currentColumnIDAtom)
+  const location = useLocation()
   useEffect(() => {
     setCurrentColumnID(id)
   }, [id, setCurrentColumnID])
 
-  useTitle(`NewsHub | ${metadata[id].name}`)
+  const canonicalPath = location.pathname === "/" ? "/" : `/c/${id}`
+  usePageMeta({
+    title: `NewsHub | ${metadata[id].name}`,
+    canonicalPath,
+  })
 
   return (
     <>

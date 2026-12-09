@@ -22,12 +22,29 @@ export interface CustomSource {
   badge_label: string // optional display label for card badge
 }
 
-async function safeAddColumn(db: Database, table: string, col: string, def: string) {
-  try {
-    await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${col} ${def};`).run()
-  } catch (error) {
-    if (!/duplicate column/i.test(String(error))) throw error
+async function getExistingColumns(db: Database, table: string): Promise<Set<string>> {
+  const res = await db.prepare(`PRAGMA table_info(${table});`).all() as any
+  const rows = ((res?.results ?? res) as Array<{ name?: string }>) ?? []
+  return new Set(rows.map(r => r.name).filter((n): n is string => Boolean(n)))
+}
+
+async function ensureColumns(
+  db: Database,
+  table: string,
+  existing: Set<string>,
+  columns: ReadonlyArray<[string, string]>,
+): Promise<Set<string>> {
+  const added = new Set<string>()
+  for (const [col, def] of columns) {
+    if (existing.has(col)) continue
+    try {
+      await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${col} ${def};`).run()
+      added.add(col)
+    } catch (error) {
+      if (!/duplicate column/i.test(String(error))) throw error
+    }
   }
+  return added
 }
 
 function extractRows<T>(res: any): T[] {
@@ -105,23 +122,28 @@ export class CustomSourceTable {
       );
     `).run()
 
-    await safeAddColumn(this.db, "custom_sources", "is_mainstream_media", "INTEGER DEFAULT 0")
-    await safeAddColumn(this.db, "custom_sources", "priority_weight", "INTEGER DEFAULT 0")
-    await safeAddColumn(this.db, "custom_sources", "tags", "TEXT DEFAULT '[]'")
-    await safeAddColumn(this.db, "custom_sources", "badge_label", "TEXT DEFAULT ''")
-    await safeAddColumn(this.db, "custom_sources", "provider", "TEXT DEFAULT 'rss'")
-    await safeAddColumn(this.db, "custom_sources", "feed_url", "TEXT DEFAULT ''")
+    const existingCols = await getExistingColumns(this.db, "custom_sources")
+    const addedCols = await ensureColumns(this.db, "custom_sources", existingCols, [
+      ["is_mainstream_media", "INTEGER DEFAULT 0"],
+      ["priority_weight", "INTEGER DEFAULT 0"],
+      ["tags", "TEXT DEFAULT '[]'"],
+      ["badge_label", "TEXT DEFAULT ''"],
+      ["provider", "TEXT DEFAULT 'rss'"],
+      ["feed_url", "TEXT DEFAULT ''"],
+    ])
 
-    // Migrate existing Buzzing sources
-    try {
-      await this.db.prepare(`
-        UPDATE custom_sources
-        SET provider = 'buzzing',
-            feed_url = 'https://' || subdomain || '.buzzing.cc/feed.json'
-        WHERE (provider = 'rss' OR provider IS NULL) AND feed_url = '' AND subdomain != '';
-      `).run()
-    } catch (err) {
-      logger.error("Failed to migrate custom_sources feed_url/provider values", err)
+    // Migrate legacy Buzzing rows only when provider/feed_url columns were just added.
+    if (addedCols.has("provider") || addedCols.has("feed_url")) {
+      try {
+        await this.db.prepare(`
+          UPDATE custom_sources
+          SET provider = 'buzzing',
+              feed_url = 'https://' || subdomain || '.buzzing.cc/feed.json'
+          WHERE (provider = 'rss' OR provider IS NULL) AND feed_url = '' AND subdomain != '';
+        `).run()
+      } catch (err) {
+        logger.error("Failed to migrate custom_sources feed_url/provider values", err)
+      }
     }
 
     logger.success(`init/migrate custom_sources table`)
@@ -245,11 +267,14 @@ export class SourceOverrideTable {
       );
     `).run()
 
-    await safeAddColumn(this.db, "source_overrides", "is_mainstream_media", "INTEGER DEFAULT -1")
-    await safeAddColumn(this.db, "source_overrides", "priority_weight", "INTEGER DEFAULT 0")
-    await safeAddColumn(this.db, "source_overrides", "tags", "TEXT DEFAULT NULL")
-    await safeAddColumn(this.db, "source_overrides", "badge_label", "TEXT DEFAULT NULL")
-    await safeAddColumn(this.db, "source_overrides", "is_deleted", "INTEGER DEFAULT 0")
+    const existingCols = await getExistingColumns(this.db, "source_overrides")
+    await ensureColumns(this.db, "source_overrides", existingCols, [
+      ["is_mainstream_media", "INTEGER DEFAULT -1"],
+      ["priority_weight", "INTEGER DEFAULT 0"],
+      ["tags", "TEXT DEFAULT NULL"],
+      ["badge_label", "TEXT DEFAULT NULL"],
+      ["is_deleted", "INTEGER DEFAULT 0"],
+    ])
 
     logger.success(`init/migrate source_overrides table`)
   }
@@ -292,28 +317,27 @@ export class SourceOverrideTable {
 
   async upsert(source_id: string, is_hidden: number, traits?: { is_mainstream_media?: number, priority_weight?: number, tags?: string | null, badge_label?: string | null }) {
     const now = Date.now()
+    const updateSets = ["is_hidden = excluded.is_hidden", "updated_at = excluded.updated_at"]
+    if (traits?.is_mainstream_media !== undefined) updateSets.push("is_mainstream_media = excluded.is_mainstream_media")
+    if (traits?.priority_weight !== undefined) updateSets.push("priority_weight = excluded.priority_weight")
+    if (traits?.tags !== undefined) updateSets.push("tags = excluded.tags")
+    if (traits?.badge_label !== undefined) updateSets.push("badge_label = excluded.badge_label")
 
-    if (traits) {
-      await this.db.prepare(`
-        INSERT INTO source_overrides (source_id, is_hidden, is_mainstream_media, priority_weight, tags, badge_label, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(source_id) DO UPDATE SET
-          is_hidden = excluded.is_hidden,
-          is_mainstream_media = excluded.is_mainstream_media,
-          priority_weight = excluded.priority_weight,
-          tags = excluded.tags,
-          badge_label = excluded.badge_label,
-          updated_at = excluded.updated_at
-      `).run(source_id, is_hidden, traits.is_mainstream_media ?? -1, traits.priority_weight ?? 0, traits.tags ?? null, traits.badge_label ?? null, now, now)
-    } else {
-      await this.db.prepare(`
-        INSERT INTO source_overrides (source_id, is_hidden, created_at, updated_at)
-        VALUES (?, ?, ?, ?)
-        ON CONFLICT(source_id) DO UPDATE SET
-          is_hidden = excluded.is_hidden,
-          updated_at = excluded.updated_at
-      `).run(source_id, is_hidden, now, now)
-    }
+    await this.db.prepare(`
+      INSERT INTO source_overrides (source_id, is_hidden, is_mainstream_media, priority_weight, tags, badge_label, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(source_id) DO UPDATE SET
+        ${updateSets.join(",\n        ")}
+    `).run(
+      source_id,
+      is_hidden,
+      traits?.is_mainstream_media ?? -1,
+      traits?.priority_weight ?? 0,
+      traits?.tags ?? null,
+      traits?.badge_label ?? null,
+      now,
+      now,
+    )
 
     logger.success(`upserted source override: ${source_id} (hidden: ${is_hidden})`)
   }

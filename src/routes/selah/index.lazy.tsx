@@ -1,12 +1,16 @@
-import { useTitle } from "react-use"
 import { Link, createLazyFileRoute } from "@tanstack/react-router"
+import { usePageMeta } from "~/hooks/useClientUtils"
 
 export const Route = createLazyFileRoute("/selah/")({
   component: SelahHubIndex,
 })
 
 function SelahHubIndex() {
-  useTitle("Selah 阅读工具 | NewsHub")
+  usePageMeta({
+    title: "Selah 阅读工具 | NewsHub",
+    description: "Selah System 浏览器阅读扩展套件概览：暂存网页、专注阅读、双语字幕、翻译、听读与 AI 页面助手。",
+    canonicalPath: "/selah",
+  })
   return (
     <div className="space-y-8 py-4">
       {/* Hero Section */}

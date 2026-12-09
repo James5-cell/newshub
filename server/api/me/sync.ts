@@ -39,7 +39,7 @@ export default defineEventHandler(async (event) => {
     }
   } catch (e) {
     if (isError(e)) throw e
-    if (e instanceof Error && e.name === "ZodError") {
+    if (e instanceof Error && (e.name === "ZodError" || e.name === "MetadataValidationError")) {
       throw createError({ statusCode: 400, message: "Invalid sync payload" })
     }
     logger.error(e)

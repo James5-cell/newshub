@@ -1,34 +1,27 @@
 import { useState } from "react"
-import { useQuery } from "@tanstack/react-query"
-import { PREVIEW_COLLAPSED_COUNT, getAuthHeaders } from "./shared"
+import { PREVIEW_COLLAPSED_COUNT } from "./shared"
+import { useSourceCategories } from "~/hooks/useSourceCategories"
+import { getSourceIconUrl } from "~/utils/source-icon"
 
 export function CategoryPreview() {
-  const { data, isLoading, error } = useQuery({
-    queryKey: ["source-categories-preview"],
-    queryFn: async () => {
-      return await myFetch("/source-categories", {
-        headers: getAuthHeaders(),
-      })
-    },
-    retry: false,
-  })
+  const { data, isLoading, isError } = useSourceCategories()
 
   if (isLoading) {
     return (
       <section className="mb-14">
-        <h2 className="text-sm font-medium op-60 tracking-wide mb-6">分類預覽</h2>
-        <div className="flex justify-center py-12">
-          <span className="i-ph:circle-dashed-duotone text-xl animate-spin op-20" />
+        <h2 className="text-sm font-medium op-60 tracking-wide mb-6">分类预览</h2>
+        <div className="flex justify-center py-12" role="status" aria-label="加载分类预览">
+          <span className="i-ph:circle-dashed-duotone text-xl animate-spin op-20" aria-hidden="true" />
         </div>
       </section>
     )
   }
 
-  if (error || !data?.categories) {
+  if (isError || !data?.categories) {
     return (
       <section className="mb-14">
-        <h2 className="text-sm font-medium op-60 tracking-wide mb-6">分類預覽</h2>
-        <p className="text-sm text-neutral-400">載入失敗</p>
+        <h2 className="text-sm font-medium op-60 tracking-wide mb-6">分类预览</h2>
+        <p className="text-sm text-neutral-400" role="status">加载失败</p>
       </section>
     )
   }
@@ -38,15 +31,15 @@ export function CategoryPreview() {
   return (
     <section className="mb-14">
       <div className="flex items-baseline justify-between mb-1">
-        <h2 className="text-sm font-medium op-60 tracking-wide">分類預覽</h2>
+        <h2 className="text-sm font-medium op-60 tracking-wide">分类预览</h2>
       </div>
-      <p className="text-xs text-neutral-400 mb-6">反映資料庫排序推導後的最終分頁歸屬</p>
+      <p className="text-xs text-neutral-400 mb-6">反映数据库排序推导后的最终分页归属</p>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 pb-8">
-        <PreviewBucket title="新聞" ids={categories.news || []} metadata={metadata} />
-        <PreviewBucket title="全部" ids={categories.more || []} metadata={metadata} />
-        <PreviewBucket title="熱榜" ids={categories.hottest || []} metadata={metadata} />
-        <PreviewBucket title="快訊" ids={categories.realtime || []} metadata={metadata} />
+        <PreviewBucket title="新闻" ids={categories.news || []} metadata={metadata} />
+        <PreviewBucket title="来源" ids={categories.more || []} metadata={metadata} />
+        <PreviewBucket title="最热" ids={categories.hottest || []} metadata={metadata} />
+        <PreviewBucket title="实时" ids={categories.realtime || []} metadata={metadata} />
       </div>
     </section>
   )
@@ -71,14 +64,22 @@ function PreviewBucket({ title, ids, metadata }: { title: string, ids: string[],
           <div className="flex flex-col">
             {visible.map((id: string) => {
               const m = metadata?.[id]
+              const iconUrl = getSourceIconUrl(id, m, m?.isDynamic ? undefined : { isStatic: true })
               return (
                 <div key={id} className="flex items-center gap-2 px-3 py-1.5 text-[11px] hover:bg-white/[0.03] transition-colors duration-200">
-                  <div
-                    className="w-4 h-4 rounded-full bg-cover bg-center flex-shrink-0"
-                    style={{ backgroundImage: `url(${m?.isDynamic ? `${m.home.replace(/\/$/, "")}/icon.png` : `/icons/${id.split("-")[0]}.png`})` }}
-                  />
+                  {iconUrl ? (
+                    <img
+                      src={iconUrl}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      className="w-4 h-4 rounded-full object-cover flex-shrink-0"
+                    />
+                  ) : (
+                    <span className="w-4 h-4 rounded-full bg-white/10 flex-shrink-0" aria-hidden="true" />
+                  )}
                   <span className="truncate flex-1 op-60">{m?.name || id}</span>
-                  {m?.isDynamic && <span className="text-xs text-neutral-400">dyn</span>}
+                  {m?.isDynamic && <span className="text-xs text-neutral-400">动态</span>}
                 </div>
               )
             })}
@@ -102,7 +103,7 @@ function PreviewBucket({ title, ids, metadata }: { title: string, ids: string[],
               onClick={() => setExpanded(false)}
               className="w-full min-h-11 py-2 text-center text-xs text-neutral-400 hover:text-neutral-200 transition-colors duration-300"
             >
-              收合
+              收起
             </button>
           )}
         </div>

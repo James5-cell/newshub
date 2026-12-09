@@ -231,4 +231,41 @@ describe("admin HTTP endpoints", () => {
     const table = (await getOverrideTable())!
     expect(await table.getHidden()).toHaveLength(24)
   })
+
+  it("preserves existing override traits on partial hide toggle and rejects non-standard feed ports", async () => {
+    const handle = createAdminApp()
+    const adminToken = await signAdminJwt("admin-1")
+
+    const initial = await handle(new Request("https://example.com/api/admin/source-overrides", {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${adminToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: "zhihu",
+        is_hidden: 0,
+        is_mainstream_media: 1,
+        priority_weight: 42,
+        tags: ["tech", "china"],
+        badge_label: "精选",
+      }),
+    }))
+    expect(initial.status).toBe(200)
+
+    const partialToggle = await handle(new Request("https://example.com/api/admin/source-overrides", {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${adminToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ id: "zhihu", is_hidden: 1 }),
+    }))
+    expect(partialToggle.status).toBe(200)
+
+    const table = (await getOverrideTable())!
+    const allRows = await table.getAll()
+    const zhihuRow = allRows.find(r => r.source_id === "zhihu")
+    expect(zhihuRow?.is_hidden).toBe(1)
+    expect(zhihuRow?.is_mainstream_media).toBe(1)
+    expect(zhihuRow?.priority_weight).toBe(42)
+    expect(zhihuRow?.badge_label).toBe("精选")
+    expect(zhihuRow?.tags).toBe("[\"tech\",\"china\"]")
+
+    expect(() => validateFeedURL("https://example.com:6379/feed.xml")).toThrow("Use a public HTTP(S) feed URL without credentials")
+  })
 })

@@ -19,26 +19,31 @@ interface CategoryBuckets {
 async function loadCategoryDbData() {
   let customSources: CustomSource[] = []
   let overrides: SourceOverride[] = []
+  let degraded = false
 
   try {
     const { getCustomSourceTable } = await import("#/database/source-config")
     const customTable = await getCustomSourceTable()
     if (customTable) customSources = await customTable.getActive()
-  } catch {
-    // optional database
+    else degraded = true
+  } catch (err) {
+    degraded = true
+    logger.error("Category API: custom sources fetch failed", err)
   }
 
   try {
     const { getOverrideTable } = await import("#/database/source-config")
     const overrideTable = await getOverrideTable()
     if (overrideTable) overrides = await overrideTable.getAll()
-  } catch {
-    // optional
+    else degraded = true
+  } catch (err) {
+    degraded = true
+    logger.error("Category API: overrides fetch failed", err)
   }
 
   const overrideMap = new Map<string, SourceOverride>()
   overrides.forEach(o => overrideMap.set(o.source_id, o))
-  return { customSources, overrideMap }
+  return { customSources, overrideMap, degraded }
 }
 
 function assignSourceToBucket(
@@ -134,7 +139,7 @@ function sortBucket(bucket: BucketItem[]) {
 }
 
 export default defineEventHandler(async (event) => {
-  const { customSources, overrideMap } = await loadCategoryDbData()
+  const { customSources, overrideMap, degraded } = await loadCategoryDbData()
 
   const buckets: CategoryBuckets = { more: [], news: [], hottest: [], realtime: [] }
   const meta: Record<string, any> = {}
@@ -149,8 +154,12 @@ export default defineEventHandler(async (event) => {
     realtime: sortBucket(buckets.realtime),
   }
 
-  // Allow Cloudflare edge caching briefly while browsers revalidate for fresh admin updates.
-  setHeader(event, "Cache-Control", "public, max-age=0, s-maxage=30, stale-while-revalidate=60")
+  // Never cache degraded responses at the edge when overrides/custom sources could not be read.
+  setHeader(
+    event,
+    "Cache-Control",
+    degraded ? "no-store" : "public, max-age=0, s-maxage=30, stale-while-revalidate=60",
+  )
 
   return {
     categories,

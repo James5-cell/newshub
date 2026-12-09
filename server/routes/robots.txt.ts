@@ -2,6 +2,7 @@ import { defineEventHandler, setResponseHeader } from "h3"
 
 export default defineEventHandler((event) => {
   setResponseHeader(event, "Content-Type", "text/plain; charset=utf-8")
+  setResponseHeader(event, "Cache-Control", "public, max-age=3600, s-maxage=86400")
   return `# robots.txt for NewsHub
 # Optimized for Search Engine Optimization (SEO) & Generative Engine Optimization (GEO)
 
@@ -96,9 +97,7 @@ Allow: /
 Disallow: /admin
 Disallow: /api
 
-# Hostname, Sitemap & LLM Feed Index References
-Host: https://news.postsoma-2050.com
+# Sitemap Reference
 Sitemap: https://news.postsoma-2050.com/sitemap.xml
-LLM-Text-Index: https://news.postsoma-2050.com/llms.txt
 `
 })

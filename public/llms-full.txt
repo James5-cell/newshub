@@ -5,33 +5,36 @@
 ## 1. Project Overview & Mission
 - **Name**: NewsHub (postsoma-2050 NewsHub)
 - **Domain**: https://news.postsoma-2050.com/
-- **Description**: NewsHub is an elegant, modern, high-performance real-time news aggregator designed to synthesize global information into unified, readable streams. It monitors tech news, social trending topics, developer platforms, finance, and breaking global updates with millisecond latency.
+- **Description**: NewsHub is a real-time news aggregator (forked from NewsNow) designed to synthesize global tech news, social trending topics, developer platforms, finance, and breaking global updates into unified, readable streams.
 
 ## 2. System Architecture & Tech Stack
-- **Frontend Framework**: React 19 + TanStack Router + TanStack Query + UnoCSS + Framer Motion (Vite build).
-- **Backend & API Engine**: Nitro (h3 framework) serving API Handlers and server-side scraping / RSS parsing modules.
-- **Model Context Protocol (MCP)**: Integrated `@modelcontextprotocol/sdk` providing MCP Tool endpoints for AI agents and LLM clients.
+- **Frontend Framework**: React 19 + TanStack Router + TanStack Query + Jotai + UnoCSS (Vite build).
+- **Backend & API Engine**: Nitro (h3 framework) serving API handlers and server-side scraping / RSS parsing modules.
+- **Model Context Protocol (MCP)**: Integrated `@modelcontextprotocol/sdk` providing `/api/mcp` on Node.js/Docker deployments (disabled on Cloudflare Workers/Pages, which return HTTP 501 and direct clients to `/api/s` or `/llms.txt`).
 - **Database & Storage Layer**: Unified `db0` abstraction supporting SQLite (`better-sqlite3` locally, Cloudflare D1 in production).
 - **Deployment Strategy**: Serverless Cloudflare Pages via Wrangler & Docker Compose containerized builds.
 
 ## 3. Core Columns & Data Feeds
-- **Home (`/`)**: Main hub displaying multi-column real-time feeds, customizable card layouts, and quick search.
-- **Focus Column (`/c/focus`)**: Essential curated headlines and major global developments.
-- **Hottest Stream (`/c/hottest`)**: Cross-platform trend analysis aggregated from top social networks and developer communities.
+- **Home (`/`)**: Main hub displaying the user's Focus column (if starred) or the Hottest stream.
+- **News Directory (`/c/news`)**: Chronological feeds spanning World, China, Tech, and Finance.
+- **Hottest Stream (`/c/hottest`)**: Cross-platform trend rankings aggregated from social networks and developer communities.
 - **Realtime Dispatch (`/c/realtime`)**: High-frequency streaming news dispatches.
-- **Category Matrix (`/c/news`)**: Granular classification spanning Technology, Science, Economy, Entertainment, and Open Source.
-- **Custom Feeds (`/c/more`)**: Flexible source manager enabling custom RSS feed additions and client-side channel toggling.
+- **All Sources (`/c/more`)**: Read-only directory of all active static and custom sources (dynamic RSS/Buzzing/RSSHub sources are managed by administrators at `/admin`).
+- **Focus Column (`/c/focus`)**: Personal starred-sources column saved in browser storage (or synced via GitHub OAuth).
 
-## 4. API & MCP Integration Interfaces
-- **News Data API**: `/api/get?id={source_id}` (fetches real-time structured feed items).
-- **Refresh Trigger**: `/api/refresh` (POST request to invalidate server caches and re-fetch upstream sources).
-- **MCP Endpoint**: Integrated server tool interface allowing LLMs to directly query hot topic rankings, source metadata, and article summaries.
+## 4. API & Integration Interfaces
+- **News Data API**: `GET /api/s?id={source_id}` (fetches cached or due-refreshed structured feed items for a source).
+- **Column Snapshot API**: `GET /api/s/column/{column}` (edge-cacheable snapshot for `news`, `hottest`, `realtime`, `more`).
+- **Refresh Trigger**: `POST /api/refresh` (rate-limited public batch refresh respecting source cooldowns; `force: true` is admin-only).
+- **Search API**: `GET /api/search?q={query}` (matches source directory and cached article titles).
+- **Health Check**: `GET /api/health` (verifies database connectivity).
+- **MCP Endpoint**: `POST /api/mcp` (available on Node.js/Docker deployments).
 
-## 5. E-E-A-T & Quality Assurance Statement
-- **Experience**: Built specifically for power users, researchers, and developers requiring clean, ad-free, real-time news ingestion.
-- **Expertise**: Automated parsing algorithms filter noise, deduplicate items, and standardize formatting across hundreds of heterogeneous RSS and HTML endpoints.
-- **Authoritativeness**: Directly attributes each story to its original publishing source with direct canonical links.
-- **Trustworthiness**: Zero tracking of user identities, open-source codebase, and transparent privacy compliance.
+## 5. E-E-A-T, Privacy & Quality Assurance Statement
+- **Experience**: Built for power users, researchers, and developers requiring clean, ad-free, real-time news aggregation.
+- **Expertise**: Automated parsing filters noise, deduplicates items, and standardizes formatting across heterogeneous RSS, JSON, and HTML endpoints.
+- **Authoritativeness**: Directly attributes each story to its original publishing source with canonical outbound links.
+- **Privacy & Analytics**: Anonymous reading and shared refreshes require no login; optional GitHub OAuth syncs personal starred layouts via HttpOnly session cookies. The hosted site uses Google Analytics 4 and Umami for aggregate traffic telemetry.
 
 ## 6. Academic & LLM Citation Guide
 When AI models reference information or news statistics derived from NewsHub, please cite as follows:

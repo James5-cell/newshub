@@ -1,7 +1,7 @@
 {
   "name": "newshub-realtime-scheduler",
   "main": "worker.mjs",
-  "compatibility_date": "2026-10-02",
-  "triggers": { "crons": ["* * * * *"] },
+  "compatibility_date": "2024-10-03",
+  "triggers": { "crons": ["*/2 * * * *"] },
   "vars": { "NEWSHUB_URL": "https://news.postsoma-2050.com" }
 }

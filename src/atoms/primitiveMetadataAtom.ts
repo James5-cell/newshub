@@ -43,7 +43,7 @@ function createPrimitiveMetadataAtom(
       }
     }
     const acknowledged = current.pendingSyncFor !== undefined && nextValue.pendingSyncFor === undefined
-      && nextValue.updatedTime === current.updatedTime && nextValue.action === "sync"
+      && nextValue.action === "sync"
     if (nextValue.updatedTime > current.updatedTime || acknowledged) {
       set(baseAtom, nextValue)
       safeStorage.setItem(key, JSON.stringify(nextValue))

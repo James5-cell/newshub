@@ -1,27 +1,25 @@
 interface StockRes {
-  data: {
-    items:
-    {
+  data?: {
+    items?: {
       code: string
       name: string
       percent: number
       exchange: string
-      // 1
       ad: number
     }[]
-
   }
 }
 
-const hotstock = defineSource(async () => {
+const hotstock = defineSource(async (context) => {
   const url = "https://stock.xueqiu.com/v5/stock/hot_stock/list.json?size=30&_type=10&type=10"
-  const cookie = (await $fetch.raw("https://xueqiu.com/hq")).headers.getSetCookie()
+  const cookie = (await myFetch.raw("https://xueqiu.com/hq", { signal: context?.signal })).headers.getSetCookie()
   const res: StockRes = await myFetch(url, {
+    signal: context?.signal,
     headers: {
       cookie: cookie.join("; "),
     },
   })
-  return res.data.items.filter(k => !k.ad).map(k => ({
+  return (res?.data?.items ?? []).filter(k => !k.ad).map(k => ({
     id: k.code,
     url: `https://xueqiu.com/s/${k.code}`,
     title: k.name,

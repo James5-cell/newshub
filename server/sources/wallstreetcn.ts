@@ -34,7 +34,7 @@ const live = defineSource(async (context) => {
   const apiUrl = `https://api-one-wscn.awtmt.com/apiv1/content/lives?channel=global-channel&limit=30`
 
   const res: LiveRes = await myFetch(apiUrl, { signal: context?.signal })
-  return res.data.items
+  return (res?.data?.items ?? [])
     .map((k) => {
       return {
         id: k.id,
@@ -51,8 +51,8 @@ const news = defineSource(async (context) => {
   const apiUrl = `https://api-one-wscn.awtmt.com/apiv1/content/information-flow?channel=global-channel&accept=article&limit=30`
 
   const res: NewsRes = await myFetch(apiUrl, { signal: context?.signal })
-  return res.data.items
-    .filter(k => k.resource_type !== "theme" && k.resource_type !== "ad" && k.resource.type !== "live" && k.resource.uri)
+  return (res?.data?.items ?? [])
+    .filter(k => k.resource_type !== "theme" && k.resource_type !== "ad" && k.resource?.type !== "live" && k.resource?.uri)
     .map(({ resource: h }) => {
       return {
         id: h.id,
@@ -69,7 +69,7 @@ const hot = defineSource(async (context) => {
   const apiUrl = `https://api-one-wscn.awtmt.com/apiv1/content/articles/hot?period=all`
 
   const res: HotRes = await myFetch(apiUrl, { signal: context?.signal })
-  return res.data.day_items
+  return (res?.data?.day_items ?? [])
     .map((h) => {
       return {
         id: h.id,

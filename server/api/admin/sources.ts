@@ -16,6 +16,7 @@ import { assertAdmin } from "#/utils/admin-auth"
  */
 
 const VALID_PROVIDERS = ["rss", "rsshub", "buzzing"]
+const VALID_TYPES = ["", "hottest", "realtime"]
 const STRING_FIELDS = ["name", "feed_url", "home_url", "badge_label", "subdomain", "id"] as const
 const DIRECT_UPDATE_KEYS = ["name", "subdomain", "provider", "feed_url", "type", "column_id", "color", "home_url"] as const
 const NUMERIC_UPDATE_KEYS = ["is_active", "interval_ms", "is_mainstream_media", "priority_weight"] as const
@@ -46,6 +47,24 @@ function validateSourceBody(body: any, method: "POST" | "PUT"): void {
   }
   if (body.provider !== undefined && !VALID_PROVIDERS.includes(body.provider)) {
     throw createError({ statusCode: 400, message: "Unknown provider" })
+  }
+  if (body.type !== undefined && (typeof body.type !== "string" || !VALID_TYPES.includes(body.type))) {
+    throw createError({ statusCode: 400, message: "Invalid source type" })
+  }
+  if (body.column_id !== undefined && (typeof body.column_id !== "string" || !body.column_id.trim() || body.column_id.length > 32)) {
+    throw createError({ statusCode: 400, message: "Invalid column_id" })
+  }
+  if (body.color !== undefined && (typeof body.color !== "string" || !body.color.trim() || body.color.length > 32)) {
+    throw createError({ statusCode: 400, message: "Invalid color" })
+  }
+  if (body.is_active !== undefined && Number(body.is_active) !== 0 && Number(body.is_active) !== 1) {
+    throw createError({ statusCode: 400, message: "Invalid is_active" })
+  }
+  if (body.is_mainstream_media !== undefined && Number(body.is_mainstream_media) !== 0 && Number(body.is_mainstream_media) !== 1) {
+    throw createError({ statusCode: 400, message: "Invalid is_mainstream_media" })
+  }
+  if (body.priority_weight !== undefined && (!Number.isFinite(Number(body.priority_weight)) || Number(body.priority_weight) < -10000 || Number(body.priority_weight) > 10000)) {
+    throw createError({ statusCode: 400, message: "Invalid priority_weight" })
   }
   if (body.interval_ms !== undefined && (!Number.isFinite(Number(body.interval_ms)) || Number(body.interval_ms) < 60_000 || Number(body.interval_ms) > 86400_000)) {
     throw createError({ statusCode: 400, message: "interval_ms must be between one minute and one day" })
@@ -129,7 +148,7 @@ async function handleGetSources(event: H3Event) {
   assertAdmin(event)
   setHeader(event, "Cache-Control", "no-store")
   const table = await getCustomSourceTable()
-  if (!table) throw createError({ statusCode: 500, message: "Database unavailable" })
+  if (!table) throw createError({ statusCode: 503, message: "Database unavailable" })
   return await table.getAll()
 }
 
@@ -150,7 +169,7 @@ async function handleCreateOrUpdateSource(event: H3Event, method: "POST" | "PUT"
   }
 
   const table = await getCustomSourceTable()
-  if (!table) throw createError({ statusCode: 500, message: "Database unavailable" })
+  if (!table) throw createError({ statusCode: 503, message: "Database unavailable" })
 
   if (method === "POST") {
     if (await table.getById(id)) throw createError({ statusCode: 400, message: "Source ID already exists" })
@@ -176,9 +195,22 @@ async function handleDeleteSource(event: H3Event) {
   if (!id) throw createError({ statusCode: 400, message: "id is required" })
 
   const table = await getCustomSourceTable()
-  if (!table) throw createError({ statusCode: 500, message: "Database unavailable" })
+  if (!table) throw createError({ statusCode: 503, message: "Database unavailable" })
 
   await table.delete(id)
+  try {
+    const db = useDatabase()
+    for (const sql of [
+      "DELETE FROM cache WHERE id = ?",
+      "DELETE FROM source_status WHERE id = ?",
+      "DELETE FROM source_overrides WHERE source_id = ?",
+      "DELETE FROM source_refresh_locks WHERE id = ?",
+    ]) {
+      await db.prepare(sql).run(id).catch(() => {})
+    }
+  } catch {
+    // Cleanup of companion tables is best-effort if they do not exist yet.
+  }
   return { success: true, id }
 }
 

@@ -20,6 +20,20 @@ export default defineConfig({
       "@shared": join(projectDir, "shared"),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("@atlaskit/pragmatic-drag-and-drop") || id.includes("@formkit/auto-animate")) {
+            return "dnd"
+          }
+          if (id.includes("node_modules/react/") || id.includes("node_modules/react-dom/") || id.includes("@tanstack/")) {
+            return "vendor"
+          }
+        },
+      },
+    },
+  },
   plugins: [
     TanStackRouterVite({
       // error with auto import and vite-plugin-pwa

@@ -1,5 +1,6 @@
 import process from "node:process"
 import type { Database } from "db0"
+import { ADMIN_REFRESH_LIMIT } from "@shared/refresh-policy"
 import { initializeTable } from "./init"
 
 export interface SourceStatus {
@@ -106,9 +107,9 @@ export class UserRefreshLimitsTable {
       ON CONFLICT(user_id) DO UPDATE SET
         count = CASE WHEN user_refresh_limits.reset_at <= ? THEN 1 ELSE user_refresh_limits.count + 1 END,
         reset_at = CASE WHEN user_refresh_limits.reset_at <= ? THEN excluded.reset_at ELSE user_refresh_limits.reset_at END
-      WHERE user_refresh_limits.reset_at <= ? OR user_refresh_limits.count < 50
+      WHERE user_refresh_limits.reset_at <= ? OR user_refresh_limits.count < ?
       RETURNING user_id, count, reset_at
-    `).get(userId, now + windowMs, now, now, now) as UserRefreshLimit | undefined
+    `).get(userId, now + windowMs, now, now, now, ADMIN_REFRESH_LIMIT) as UserRefreshLimit | undefined
   }
 }
 

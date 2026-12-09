@@ -7,12 +7,9 @@ const pwaOption: Partial<VitePWAOptions> = {
   includeAssets: [
     "favicon.ico",
     "favicon.svg",
-    "icon.svg",
     "apple-touch-icon.png",
     "icon-192x192.png",
     "icon-512x512.png",
-    "pwa-192x192.png",
-    "pwa-512x512.png",
   ],
   filename: "swx.js",
   manifest: {
@@ -40,19 +37,10 @@ const pwaOption: Partial<VitePWAOptions> = {
         type: "image/png",
         purpose: "maskable",
       },
-      {
-        src: "pwa-192x192.png",
-        sizes: "192x192",
-        type: "image/png",
-      },
-      {
-        src: "pwa-512x512.png",
-        sizes: "512x512",
-        type: "image/png",
-      },
     ],
   },
   workbox: {
+    globIgnores: ["sw.js"],
     importScripts: ["/pwa-update-migration.js"],
     navigateFallbackDenylist: [/^\/api/, /\/sitemap\.xml$/, /\/robots\.txt$/, /\/llms(?:-full)?\.txt$/],
   },

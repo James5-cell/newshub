@@ -5,15 +5,15 @@
 ***优雅地阅读实时热门新闻***
 
 > [!NOTE]
-> 当前版本为 DEMO，仅支持中文。正式版将提供更好的定制化功能和英文内容支持。
->
+> **NewsHub**（`postsoma-2050`）基于 **NewsNow** 分叉演进，新增了数据库驱动的 `/admin` 来源管理后台（支持自定义 RSS / RSSHub / Buzzing 订阅与静态源覆写）、`/selah/*` 阅读扩展套件展示页及 GEO 索引端点（`/llms.txt`、`/sitemap.xml`）。
 
 ## 功能特性
-- 优雅的阅读界面设计，实时获取最新热点新闻
-- 支持 GitHub 登录及数据同步
-- 游客无需登录即可刷新，所有读者共享缓存和来源更新间隔
+- 优雅的阅读界面设计，支持桌面端与移动端响应式阅读
+- 游客无需登录即可刷新，所有读者共享 D1/SQLite 缓存和来源更新间隔
 - 根据内容源更新频率调整抓取间隔（核心即时快讯最快 2 分钟，其余来源至少 5 分钟），避免重复抓取
-- 支持 MCP server
+- 支持 GitHub OAuth 登录（`HttpOnly` Cookie 会话）及个人关注列表跨端同步
+- 支持 `/admin` 后台管理动态订阅与静态源显隐/权重
+- Node.js / Docker 部署支持 MCP server（`POST /api/mcp`；Cloudflare Pages 环境返回 HTTP 501）
 
 ```json
 {
@@ -25,78 +25,80 @@
         "newsnow-mcp-server"
       ],
       "env": {
-        "BASE_URL": "https://newsnow.busiyi.world"
+        "BASE_URL": "https://news.postsoma-2050.com"
       }
     }
   }
 }
 ```
 
-你可以将 `BASE_URL` 修改为你的域名。
-
 ## 部署指南
 
 ### 基础部署
-登录是可选功能。新闻读取与游客刷新需要启用共享缓存并配置数据库；Cloudflare Pages 使用 D1，Vercel 需自行配置受支持的数据库：
+登录是可选功能，**但新闻读取与游客刷新必须启用共享缓存并配置数据库**（`ENABLE_CACHE` 不得设为 `false`）；Cloudflare Pages 使用 D1，Vercel 需自行配置受支持的数据库（否则接口返回 HTTP `503`）：
 1. Fork 本仓库
 2. 导入至目标平台
 
 ### Cloudflare Pages 配置
 - 构建命令：`pnpm run build`
 - 输出目录：`dist/output/public`
+- 首次部署前请先执行 D1 迁移：`wrangler d1 migrations apply NEWSNOW_DB`（SQL 位于 `migrations/0001_initial_schema.sql`），并在 `wrangler.toml` 保持 `INIT_TABLE = "false"`，避免冷启动执行 DDL。
 
-### GitHub OAuth 配置
+### GitHub OAuth 配置（可选）
 1. [创建 GitHub App](https://github.com/settings/applications/new)
 2. 无需特殊权限
 3. 回调 URL 设置为：`https://your-domain.com/api/oauth/github`（替换 your-domain 为实际域名）
-4. 获取 Client ID 和 Client Secret
+4. 获取 Client ID、Client Secret，以及管理员的 **数字** GitHub User ID（填至 `ADMIN_GITHUB_ID`）
 
 ### 环境变量配置
-参考 `example.env.server` 文件，本地运行时重命名为 `.env.server` 并填写以下配置：
+参考 `example.env.server` 文件，本地运行时复制为 `.env.server` 并填写以下配置：
 
 ```env
-# Github Clien ID
+# GitHub Client ID / Secret（留空则关闭登录与 /admin）
 G_CLIENT_ID=
-# Github Clien Secret
 G_CLIENT_SECRET=
-# JWT Secret, 通常就用 Clien Secret
 JWT_SECRET=
-# 初始化数据库, 首次运行必须设置为 true，之后可以将其关闭
+# 管理员的数字 GitHub ID（非用户名）
+ADMIN_GITHUB_ID=
+# 独立 Cron 调度接口密钥 (/api/cron/realtime)
+CRON_SECRET=
+# 是否在启动时自动建表（默认开启，除非显式设为 "false"）
 INIT_TABLE=true
-# 是否启用缓存
+# 是否启用共享缓存
 ENABLE_CACHE=true
+# 仅在 Node/Docker 位于可信反向代理后时设为 true
+TRUST_PROXY=false
+# 可选 Product Hunt Token
+PRODUCTHUNT_API_TOKEN=
 ```
 
 ### 数据库支持
-本项目主推 Cloudflare Pages 以及 Docker 部署， Vercel 需要你自行搞定数据库，其他支持的数据库可以查看 https://db0.unjs.io/connectors 。
+本项目主推 Cloudflare Pages（D1）以及 Docker（SQLite）部署，其他支持的数据库可查看 https://db0.unjs.io/connectors 。
 
-1. 在 Cloudflare Worker 控制面板创建 D1 数据库
+1. 在 Cloudflare 控制面板创建 D1 数据库
 2. 在 `wrangler.toml` 中配置 `database_id` 和 `database_name`
-3. 若无 `wrangler.toml` ，可将 `example.wrangler.toml` 重命名并修改配置
-4. 重新部署生效
+3. 若从零部署个人分支，可将 `example.wrangler.toml` 复制为 `wrangler.toml` 并修改配置
+4. 执行 `migrations/0001_initial_schema.sql` 后部署生效
 
 ### 低流量运行模式
 
 - 普通刷新不要求 GitHub 登录，也不会绕过来源冷却时间。核心快讯源（金十、华尔街见闻快讯、财联社电报、格隆汇快讯）冷却为 2 分钟，其他来源至少 5 分钟并保留更长间隔；配置集中在 `shared/refresh-policy.ts`。
-- 同一 IP 每分钟最多 3 次批量刷新操作，计数与来源更新锁存于数据库，多个 Cloudflare 实例共享。数据库不可用时停止新抓取，避免失去资源限制。
-- 批量刷新每次最多抓取 3 个到期来源，健康源优先、故障源每批最多占 1 槽，避免失效源饿死正常源；页面只检查当前已加载的卡片。
-- 页面可见且联网时，每 1 分钟批量检查一次（同源多标签页共享轮询结果）；后台标签页暂停检查，返回页面且已满检查间隔时立即检查。没有访客时不轮询长尾来源。
-- 失败后保留旧内容并显示真实更新时间，至少等待 5 分钟再重试。数据库锁避免不同实例同时抓取同一来源。
-- 初始化完成后，每个数据库实例不再重复执行迁移 SQL。新增安全表自动创建（包括旧配置 `INIT_TABLE=false`），无需删除现有新闻缓存或用户数据。
+- 同一 IP 每分钟最多 3 次批量刷新操作，计数与来源更新锁存于数据库，多个 Cloudflare 实例共享。数据库不可用时返回 `503`。
+- 批量刷新每次最多抓取 3 个到期来源，健康源按逾期比例优先调度，避免失效源饿死正常源。
+- 页面可见且联网时，每 1 分钟检查一次（同源多标签页通过 Web Locks + `BroadcastChannel` 共享轮询结果）；固定栏目优先走边缘可缓存的 `GET /api/s/column/:column`。
+- 失败后保留旧内容并显示真实更新时间，至少等待 5 分钟再重试。
 - 全站更新和绕过冷却的 `force: true` 仅允许 `ADMIN_GITHUB_ID` 对应的管理员；Cloudflare 上需分批操作，每批最多 3 个来源。
 
-这一模式主要依靠访问时到期更新，不保证无人访问时新闻持续更新。Cloudflare 环境仍需另接可靠调度才能主动预热首页核心来源；不要高频调用一次刷新全部源的接口。
-
 ### Docker 部署
-对于 Docker 部署，只需要项目根目录 `docker-compose.yml` 文件，同一目录下执行
+在项目根目录运行：
+```bash
+docker compose up --build
 ```
-docker compose up
-```
-同样可以通过 `docker-compose.yml` 配置环境变量。
+可通过 `docker-compose.yml` 或 `.env.server` 配置环境变量。
 
 ## 开发
 > [!Note]
-> 需要 Node.js >= 22.12.0
+> 需要 **Node.js >= 22.12.0** 与 **pnpm**（`pnpm@10.34.6`）。
 
 ```bash
 corepack enable
@@ -104,16 +106,11 @@ pnpm i
 pnpm dev
 ```
 
-你可能想要添加数据源，请关注 `shared/pre-sources.ts` 和 `server/sources`，项目类型完备，结构简单，请自行探索。
-
-## 路线图
-- 添加 **多语言支持**（英语、中文，更多语言即将推出）
-- 改进 **个性化选项**（基于分类的新闻、保存的偏好设置）
-- 扩展 **数据源** 以涵盖多种语言的全球新闻
-
-## 贡献指南
-欢迎贡献代码！您可以提交 pull request 或创建 issue 来提出功能请求和报告 bug
+开发约定说明：
+- Vite（`unimport`）与 Nitro 会自动导入 React hooks、Jotai atoms、`clsx`（别名为 `$`）、`src/hooks/*`、`src/utils/*`、`src/atoms/*`、`shared/*` 与 `server/utils/*`，声明生成于 `imports.app.d.ts`。
+- 首次运行 `pnpm typecheck` 前需先执行一次 `pnpm build` 或 `pnpm dev` 生成自动导入类型声明。
+- 添加内置数据源请关注 `shared/pre-sources.ts` 和 `server/sources/`，详情参考 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ## License
 
-[MIT](./LICENSE) © ourongxing
+[MIT](./LICENSE) © ourongxing / postsoma-2050

@@ -1,3 +1,4 @@
+import process from "node:process"
 import type { Database } from "db0"
 import { initializeTable } from "./init"
 
@@ -36,19 +37,28 @@ export class RefreshControl {
   async consume(id: string, now: number, limit: number, windowMs: number) {
     // Probabilistic pruning avoids a write-amplifying DELETE on every request.
     if (Math.random() < 0.02) {
-      await this.pruneExpired(now).catch(() => {})
+      await this.pruneExpired(now).catch((err) => {
+        logger.warn?.("Failed to prune expired public refresh limits", err)
+      })
     }
-    const row = await this.db.prepare(`
+    const attemptUpsert = () => this.db.prepare(`
       INSERT INTO public_refresh_limits (id, count, reset_at) VALUES (?, 1, ?)
       ON CONFLICT(id) DO UPDATE SET
         count = CASE WHEN public_refresh_limits.reset_at <= ? THEN 1 ELSE public_refresh_limits.count + 1 END,
         reset_at = CASE WHEN public_refresh_limits.reset_at <= ? THEN excluded.reset_at ELSE public_refresh_limits.reset_at END
       WHERE public_refresh_limits.reset_at <= ? OR public_refresh_limits.count < ?
       RETURNING count, reset_at
-    `).get(id, now + windowMs, now, now, now, limit) as { count: number, reset_at: number } | undefined
+    `).get(id, now + windowMs, now, now, now, limit) as Promise<{ count: number, reset_at: number } | undefined>
+
+    const row = await attemptUpsert()
     if (row) return { allowed: true, count: row.count, limit, resetAt: row.reset_at }
     const existing = await this.db.prepare(`SELECT count, reset_at FROM public_refresh_limits WHERE id = ?`).get(id) as { count: number, reset_at: number } | undefined
     if (!existing || existing.reset_at <= now) {
+      // Retry once if the window expired or row disappeared between UPSERT and fallback SELECT.
+      const retried = await attemptUpsert()
+      if (retried) return { allowed: true, count: retried.count, limit, resetAt: retried.reset_at }
+      const refreshed = await this.db.prepare(`SELECT count, reset_at FROM public_refresh_limits WHERE id = ?`).get(id) as { count: number, reset_at: number } | undefined
+      if (refreshed) return { allowed: false, count: refreshed.count, limit, resetAt: refreshed.reset_at }
       return { allowed: true, count: 1, limit, resetAt: now + windowMs }
     }
     return { allowed: false, count: existing.count, limit, resetAt: existing.reset_at }
@@ -58,7 +68,8 @@ export class RefreshControl {
 export async function getRefreshControl() {
   const db = useDatabase()
   const control = new RefreshControl(db)
-  // Additive safety tables are required even when legacy INIT_TABLE=false.
-  await initializeTable(db, "refresh-control", () => control.init())
+  if (process.env.INIT_TABLE !== "false") {
+    await initializeTable(db, "refresh-control", () => control.init())
+  }
   return control
 }

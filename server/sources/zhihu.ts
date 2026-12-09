@@ -35,10 +35,10 @@ interface Res {
 }
 
 export default defineSource({
-  zhihu: async () => {
+  zhihu: async (context) => {
     const url = "https://www.zhihu.com/api/v3/feed/topstory/hot-list-web?limit=20&desktop=true"
-    const res: Res = await myFetch(url)
-    return res.data
+    const res: Res = await myFetch(url, { signal: context?.signal })
+    return (res?.data ?? [])
       .map((k) => {
         return {
           id: k.target.link.url.match(/(\d+)$/)?.[1] ?? k.target.link.url,

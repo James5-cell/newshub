@@ -4,15 +4,14 @@ import type { BaseEventPayload, ElementDragType } from "@atlaskit/pragmatic-drag
 import { extractClosestEdge } from "@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge"
 import { reorderWithEdge } from "@atlaskit/pragmatic-drag-and-drop-hitbox/util/reorder-with-edge"
 import { createPortal } from "react-dom"
-import { useThrottleFn } from "ahooks"
 import { useAutoAnimate } from "@formkit/auto-animate/react"
-import { useMedia } from "react-use"
 import { sources } from "@shared/sources"
 import { Link } from "@tanstack/react-router"
 import { DndContext } from "../common/dnd"
 import { useSortable } from "../common/dnd/useSortable"
 import type { ItemsProps } from "./card"
 import { CardWrapper } from "./card"
+import { useMedia, useThrottleFn } from "~/hooks/useClientUtils"
 import { compactReaderQuery } from "~/utils"
 import { currentColumnIDAtom, currentSourcesAtom } from "~/atoms"
 import { primitiveMetadataAtom } from "~/atoms/primitiveMetadataAtom"
@@ -29,12 +28,11 @@ export function Dnd() {
   const setMetadata = useSetAtom(primitiveMetadataAtom)
   const manualOrderByColumn = useAtomValue(primitiveMetadataAtom).manualOrderByColumn
   const currentColumnID = useAtomValue(currentColumnIDAtom)
-  const customSourceIds = useCustomSourceIds(currentColumnID)
-  const { hiddenSourceIds } = useSourceOverrides()
-  // 初始化動態源 metadata map（供 card.tsx 渲染用）
-  const customMap = useCustomSourceMap()
 
-  const { data: catData, isError: isCatError } = useSourceCategories()
+  const { data: catData, isError: isCatError, refetch: refetchCategories } = useSourceCategories()
+  const customSourceIds = useCustomSourceIds(currentColumnID, isCatError)
+  const { hiddenSourceIds } = useSourceOverrides(isCatError)
+  const customMap = useCustomSourceMap(isCatError)
 
   const allItems = useMemo(() => {
     const manual = !!manualOrderByColumn?.[currentColumnID]
@@ -75,7 +73,7 @@ export function Dnd() {
   }, [catData, isCatError, currentColumnID, items, customSourceIds, hiddenSourceIds, manualOrderByColumn])
 
   const [parent] = useAutoAnimate({ duration: AnimationDuration })
-  const { batchReady, waitingForBatch } = useEntireQuery(allItems)
+  const { batchReady, waitingForBatch } = useEntireQuery(allItems, currentColumnID)
   const compact = useMedia(compactReaderQuery)
   const rail = useRef<HTMLOListElement>(null)
   const setRail = useCallback((node: HTMLOListElement | null) => {
@@ -150,7 +148,14 @@ export function Dnd() {
             <p>在新闻来源卡片上点击星标，即可在这里查看。</p>
             <Link to="/c/$column" params={{ column: "hottest" }} className="inline-block mt-4 text-red-300 hover:text-red-200 underline underline-offset-4">浏览热门来源</Link>
           </>
-        ) : catData || isCatError ? "这个分类暂时没有内容。" : "正在加载来源…"}
+        ) : isCatError ? (
+          <div className="space-y-3">
+            <p>来源清单加载失败，请检查网络后重试。</p>
+            <button type="button" onClick={() => void refetchCategories()} className="min-h-11 px-4 rounded-lg border border-white/15 text-red-300 hover:text-red-200 hover:bg-white/5">
+              重新加载
+            </button>
+          </div>
+        ) : catData ? "这个分类暂时没有内容。" : "正在加载来源…"}
       </div>
     )
   }

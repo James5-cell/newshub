@@ -1,9 +1,8 @@
-import { useTitle } from "react-use"
 import { useEffect, useRef, useState } from "react"
 import { Link, createLazyFileRoute } from "@tanstack/react-router"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { AnimatePresence, motion } from "framer-motion"
 import type { CustomSourceInfo } from "~/hooks/useCustomSources"
+import { usePageMeta } from "~/hooks/useClientUtils"
 import { type AdminSource, getAuthHeaders } from "~/components/admin/shared"
 import { AddSourceForm } from "~/components/admin/AddSourceForm"
 import { SourceRow } from "~/components/admin/CustomSourceRow"
@@ -17,14 +16,18 @@ export const Route = createLazyFileRoute("/admin")({
 function AdminStatusView({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
-      <h1 className="sr-only">來源管理</h1>
+      <h1 className="sr-only">来源管理</h1>
       {children}
     </div>
   )
 }
 
 function AdminPage() {
-  useTitle("來源管理 | NewsHub")
+  usePageMeta({
+    title: "来源管理 | NewsHub",
+    canonicalPath: "/admin",
+    noindex: true,
+  })
   const { loggedIn, enableLogin, login, checkingLogin, loginCheckFailed, retryLoginCheck } = useLogin()
   const queryClient = useQueryClient()
   const toaster = useToast()
@@ -54,7 +57,6 @@ function AdminPage() {
   })
 
   const invalidateCategoryQueries = () => {
-    queryClient.invalidateQueries({ queryKey: ["source-categories-preview"] })
     queryClient.invalidateQueries({ queryKey: ["source-categories"] })
   }
 
@@ -67,13 +69,13 @@ function AdminPage() {
       })
     },
     onSuccess: () => {
-      toaster("新增自訂來源成功", { type: "success" })
+      toaster("新增动态来源成功", { type: "success" })
       refetch()
       queryClient.invalidateQueries({ queryKey: ["custom-sources"] })
       invalidateCategoryQueries()
     },
     onError: (err: any) => {
-      toaster(err.message || "新增自訂來源失敗", { type: "error" })
+      toaster(err.message || "新增动态来源失败", { type: "error" })
     },
   })
 
@@ -89,7 +91,7 @@ function AdminPage() {
       })
     },
     onSuccess: (_, variables) => {
-      toaster("更新自訂來源成功", { type: "success" })
+      toaster("更新动态来源成功", { type: "success" })
       if (variables.is_active === 0) {
         queryClient.setQueryData(["custom-sources"], (old: CustomSourceInfo[] | undefined) =>
           old ? old.filter(s => s.id !== variables.id) : [],
@@ -104,7 +106,7 @@ function AdminPage() {
       invalidateCategoryQueries()
     },
     onError: (err: any) => {
-      toaster(err.message || "更新自訂來源失敗", { type: "error" })
+      toaster(err.message || "更新动态来源失败", { type: "error" })
     },
     onSettled: (_, __, variables) => {
       setUpdatingDynamicIds((prev) => {
@@ -124,7 +126,7 @@ function AdminPage() {
       })
     },
     onSuccess: (_, deletedId) => {
-      toaster("刪除自訂來源成功", { type: "success" })
+      toaster("删除动态来源成功", { type: "success" })
       queryClient.setQueryData(["custom-sources"], (old: CustomSourceInfo[] | undefined) =>
         old ? old.filter(s => s.id !== deletedId) : [],
       )
@@ -135,7 +137,7 @@ function AdminPage() {
       invalidateCategoryQueries()
     },
     onError: (err: any) => {
-      toaster(err.message || "刪除自訂來源失敗", { type: "error" })
+      toaster(err.message || "删除动态来源失败", { type: "error" })
     },
   })
 
@@ -153,7 +155,7 @@ function AdminPage() {
       return
     }
     if (showForm && formRef.current?.querySelector("form[data-dirty=true]")) {
-      if (!window.confirm("目前有尚未儲存的變更。要捨棄草稿並切換來源嗎？")) return
+      if (!window.confirm("当前有尚未保存的更改。要舍弃草稿并切换来源吗？")) return
     }
     createMutation.reset()
     updateMutation.reset()
@@ -180,9 +182,9 @@ function AdminPage() {
   if (checkingLogin || checkingAdmin) {
     return (
       <div className="flex items-center justify-center min-h-[60vh] gap-3" role="status">
-        <h1 className="sr-only">來源管理</h1>
-        <span className="i-ph:circle-dashed-duotone text-xl animate-spin op-20" />
-        <span className="text-sm text-neutral-400">{checkingLogin ? "正在確認登入狀態…" : "正在確認管理員權限…"}</span>
+        <h1 className="sr-only">来源管理</h1>
+        <span className="i-ph:circle-dashed-duotone text-xl animate-spin op-20" aria-hidden="true" />
+        <span className="text-sm text-neutral-400">{checkingLogin ? "正在确认登录状态…" : "正在确认管理员权限…"}</span>
       </div>
     )
   }
@@ -191,10 +193,10 @@ function AdminPage() {
     return (
       <AdminStatusView>
         <p className="text-sm text-neutral-300" role="status">
-          {loginCheckFailed ? "無法確認登入狀態，請稍後重試。" : "無法確認管理員權限，請稍後重試。"}
+          {loginCheckFailed ? "无法确认登录状态，请稍后重试。" : "无法确认管理员权限，请稍后重试。"}
         </p>
-        <button type="button" onClick={() => loginCheckFailed ? retryLoginCheck() : retryAdminCheck()} className="text-sm text-red-300 hover:text-red-200 underline underline-offset-4">重試</button>
-        <Link to="/" className="text-sm text-neutral-400 hover:text-white">返回首頁</Link>
+        <button type="button" onClick={() => loginCheckFailed ? retryLoginCheck() : retryAdminCheck()} className="text-sm text-red-300 hover:text-red-200 underline underline-offset-4">重试</button>
+        <Link to="/" className="text-sm text-neutral-400 hover:text-white">返回首页</Link>
       </AdminStatusView>
     )
   }
@@ -202,10 +204,10 @@ function AdminPage() {
   if (!enableLogin || !loggedIn) {
     return (
       <AdminStatusView>
-        <span className="i-ph:lock-duotone text-3xl op-20" />
-        <p className="text-sm text-neutral-300">{enableLogin ? "請先登入 GitHub 帳號" : "目前未開放登入，無法進入來源管理。"}</p>
-        {enableLogin && <button type="button" onClick={login} className="text-sm text-red-300 hover:text-red-200 underline underline-offset-4">登入 GitHub</button>}
-        <Link to="/" className="text-xs text-neutral-300 hover:text-white transition-colors">返回首頁</Link>
+        <span className="i-ph:lock-duotone text-3xl op-20" aria-hidden="true" />
+        <p className="text-sm text-neutral-300">{enableLogin ? "请先登录 GitHub 账号" : "当前未开放登录，无法进入来源管理。"}</p>
+        {enableLogin && <button type="button" onClick={login} className="text-sm text-red-300 hover:text-red-200 underline underline-offset-4">登录 GitHub</button>}
+        <Link to="/" className="text-xs text-neutral-300 hover:text-white transition-colors">返回首页</Link>
       </AdminStatusView>
     )
   }
@@ -213,9 +215,9 @@ function AdminPage() {
   if (!adminCheck?.isAdmin) {
     return (
       <AdminStatusView>
-        <span className="i-ph:shield-warning-duotone text-3xl op-20" />
-        <p className="text-sm text-neutral-300 tracking-wide">你沒有管理員權限</p>
-        <Link to="/" className="text-xs text-neutral-300 hover:text-white transition-colors">返回首頁</Link>
+        <span className="i-ph:shield-warning-duotone text-3xl op-20" aria-hidden="true" />
+        <p className="text-sm text-neutral-300 tracking-wide">你没有管理员权限</p>
+        <Link to="/" className="text-xs text-neutral-300 hover:text-white transition-colors">返回首页</Link>
       </AdminStatusView>
     )
   }
@@ -224,8 +226,8 @@ function AdminPage() {
     <div className="max-w-5xl mx-auto px-6 pb-24 pt-8">
       <div className="flex flex-wrap items-center justify-between gap-4 mb-12">
         <div>
-          <h1 className="text-xl font-medium tracking-tight op-90">來源管理</h1>
-          <p className="text-sm text-neutral-400 mt-1">管理動態與靜態來源的分類、權重與顯隱</p>
+          <h1 className="text-xl font-medium tracking-tight op-90">来源管理</h1>
+          <p className="text-sm text-neutral-400 mt-1">管理动态与静态来源的分类、权重与显隐</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <button
@@ -235,59 +237,53 @@ function AdminPage() {
             onClick={event => openForm(null, event.currentTarget)}
             className="text-sm min-h-11 px-3 py-1.5 rounded-md border border-white/15 op-85 hover:op-100 hover:border-white/20 transition-all duration-300"
           >
-            新增來源
+            新增来源
           </button>
           <Link to="/" className="inline-flex items-center min-h-11 px-2 text-sm text-neutral-300 hover:text-white">
-            返回首頁
+            返回首页
           </Link>
         </div>
       </div>
 
-      <AnimatePresence>
-        {(showForm || editingSource) && (
-          <motion.div
-            ref={formRef}
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.3, ease: "easeInOut" }}
-            className="overflow-hidden mb-10"
-          >
-            <AddSourceForm
-              key={editingSource?.id ?? "new-source"}
-              editingSource={editingSource}
-              onSubmit={(data) => {
-                if (editingSource) {
-                  updateMutation.mutate({ id: editingSource.id, ...data }, { onSuccess: closeForm })
-                } else {
-                  createMutation.mutate(data, { onSuccess: closeForm })
-                }
-              }}
-              onCancelEdit={closeForm}
-              isLoading={formSaving}
-              error={editingSource ? updateMutation.error : createMutation.error}
-            />
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {(showForm || editingSource) && (
+        <div
+          ref={formRef}
+          className="overflow-hidden mb-10"
+        >
+          <AddSourceForm
+            key={editingSource?.id ?? "new-source"}
+            editingSource={editingSource}
+            onSubmit={(data) => {
+              if (editingSource) {
+                updateMutation.mutate({ id: editingSource.id, ...data }, { onSuccess: closeForm })
+              } else {
+                createMutation.mutate(data, { onSuccess: closeForm })
+              }
+            }}
+            onCancelEdit={closeForm}
+            isLoading={formSaving}
+            error={editingSource ? updateMutation.error : createMutation.error}
+          />
+        </div>
+      )}
 
       <section className="mb-14">
         <div className="flex items-baseline justify-between mb-5">
-          <h2 className="text-sm font-medium op-60 tracking-wide">動態來源</h2>
-          {!sourcesError && !isLoading && <span className="text-xs text-neutral-400">{allSources.length} 項</span>}
+          <h2 className="text-sm font-medium op-60 tracking-wide">动态来源</h2>
+          {!sourcesError && !isLoading && <span className="text-xs text-neutral-400">{allSources.length} 项</span>}
         </div>
 
         {isLoading ? (
-          <p role="status" className="text-sm text-neutral-400">正在載入動態來源…</p>
+          <p role="status" className="text-sm text-neutral-400">正在加载动态来源…</p>
         ) : sourcesError && !allSources.length ? (
           <div role="status" className="flex items-center gap-3 text-sm text-neutral-300">
-            <span>無法載入動態來源。</span>
-            <button type="button" onClick={() => refetch()} className="min-h-11 text-red-300 underline">重試</button>
+            <span>无法加载动态来源。</span>
+            <button type="button" onClick={() => refetch()} className="min-h-11 text-red-300 underline">重试</button>
           </div>
         ) : !allSources.length ? (
           <div className="flex items-center gap-3 text-sm text-neutral-400">
-            <span>尚無動態來源。</span>
-            <button type="button" hidden={showForm} onClick={event => openForm(null, event.currentTarget)} className="min-h-11 text-red-300 underline">新增第一個來源</button>
+            <span>暂无动态来源。</span>
+            <button type="button" hidden={showForm} onClick={event => openForm(null, event.currentTarget)} className="min-h-11 text-red-300 underline">新增第一个来源</button>
           </div>
         ) : (
           <div className="flex flex-col gap-px rounded-xl overflow-hidden border border-white/5">
@@ -301,7 +297,7 @@ function AdminPage() {
                 })}
                 onEdit={trigger => openForm(source, trigger)}
                 onDelete={() => {
-                  if (confirm(`確定要刪除「${source.name}」嗎？`)) {
+                  if (confirm(`确定要删除「${source.name}」吗？`)) {
                     deleteMutation.mutate(source.id)
                   }
                 }}

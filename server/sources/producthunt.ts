@@ -1,7 +1,7 @@
 import process from "node:process"
 import type { NewsItem } from "@shared/types"
 
-export default defineSource(async () => {
+export default defineSource(async (context) => {
   const apiToken = process.env.PRODUCTHUNT_API_TOKEN
   const token = `Bearer ${apiToken}`
   if (!apiToken) {
@@ -26,6 +26,7 @@ export default defineSource(async () => {
 
   const response: any = await myFetch("https://api.producthunt.com/v2/api/graphql", {
     method: "POST",
+    signal: context?.signal,
     headers: {
       "Authorization": token,
       "Content-Type": "application/json",

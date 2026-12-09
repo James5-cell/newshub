@@ -4,6 +4,7 @@ export const AUTO_REFRESH_INTERVAL = 60 * 1000
 export const REFRESH_BATCH_SIZE = 3
 export const MAX_REFRESH_SOURCES = 100
 export const PUBLIC_REFRESH_LIMIT = 3
+export const ADMIN_REFRESH_LIMIT = 50
 export const PUBLIC_REFRESH_WINDOW = 60 * 1000
 export const REFRESH_LEASE_MS = 2 * 60 * 1000
 export const SOURCE_FETCH_TIMEOUT = 45 * 1000

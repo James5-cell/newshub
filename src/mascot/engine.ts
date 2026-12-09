@@ -103,9 +103,29 @@ export class MascotEngine {
   }
 
   consumeChanged() {
-    const changed = this.dirty;
-    this.dirty = false;
-    return changed;
+    const changed = this.dirty
+    this.dirty = false
+    return changed
+  }
+
+  nextWakeDelayMs(now: number, reducedMotion: boolean): number {
+    if (this.hidden || this.busy || this.fullscreen) return 2_000
+    if (this.tapDueAt !== Number.POSITIVE_INFINITY) {
+      return Math.max(50, Math.min(200, this.tapDueAt - now))
+    }
+    if (this.view.mode === "shy" || this.view.mode === "shy_hide" || this.view.mode === "shy_wait") {
+      return Math.max(50, Math.min(250, this.phaseUntil - now))
+    }
+    if (this.priority > mascotConfig.priorities.autonomous || this.view.behavior) {
+      return Math.max(80, Math.min(300, this.actionUntil - now))
+    }
+    if (reducedMotion || this.view.mode === "sleep") {
+      return 5_000
+    }
+    if (this.nextActionAt !== Number.POSITIVE_INFINITY) {
+      return Math.max(100, Math.min(1_000, this.nextActionAt - now))
+    }
+    return 1_000
   }
 
   tick(now: number, signals: MascotSignal[], reducedMotion: boolean) {
@@ -393,7 +413,6 @@ export class MascotEngine {
       : -mascotConfig.drives.energyDecayPerMinute) * minutes, 0, 100);
     drives.curiosity = clamp(drives.curiosity - mascotConfig.drives.curiosityDecayPerMinute * minutes, 0, 100);
     drives.affection = clamp(drives.affection - mascotConfig.drives.affectionDecayPerMinute * minutes, 0, 100);
-    this.dirty = true;
     if (now - this.lastPersistAt >= 5_000 && this.storage) {
       this.lastPersistAt = now;
       try {

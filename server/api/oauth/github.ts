@@ -31,6 +31,7 @@ export default defineEventHandler(async (event) => {
     `https://github.com/login/oauth/access_token`,
     {
       method: "POST",
+      retry: 0,
       body: {
         client_id: process.env.G_CLIENT_ID,
         client_secret: process.env.G_CLIENT_SECRET,
@@ -57,8 +58,8 @@ export default defineEventHandler(async (event) => {
     headers: {
       "Accept": "application/vnd.github+json",
       "Authorization": `token ${response.access_token}`,
-      // 必须有 user-agent，在 cloudflare worker 会报错
-      "User-Agent": "NewsNow App",
+      // Must set User-Agent for GitHub API on Cloudflare Workers.
+      "User-Agent": "NewsHub App",
     },
   })
 
@@ -81,7 +82,11 @@ export default defineEventHandler(async (event) => {
     .sign(new TextEncoder().encode(process.env.JWT_SECRET!))
 
   setCookie(event, "newshub_session", jwtToken, {
-    httpOnly: true, secure: process.env.CF_PAGES === "1" || getRequestURL(event).protocol === "https:", sameSite: "lax", path: "/", maxAge: 7 * 86400,
+    httpOnly: true,
+    secure: process.env.CF_PAGES === "1" || Boolean(process.env.PUBLIC_ORIGIN?.startsWith("https://")) || getRequestURL(event).protocol === "https:",
+    sameSite: "lax",
+    path: "/",
+    maxAge: 7 * 86400,
   })
   return sendRedirect(event, "/")
 })

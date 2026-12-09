@@ -1,4 +1,4 @@
-import { createError, defineEventHandler, getQuery, setHeader } from "h3"
+import { createError, defineEventHandler, getQuery, getRequestURL, setHeader } from "h3"
 import { sources } from "@shared/sources"
 import { typeSafeObjectEntries } from "@shared/type.util"
 import { staticSourceMetadata } from "@shared/source-metadata"
@@ -23,12 +23,15 @@ interface SearchableSource {
 async function loadCustomAndOverrides() {
   let customSources: CustomSource[] = []
   let overrides: SourceOverride[] = []
+  let degraded = false
 
   try {
     const { getCustomSourceTable } = await import("#/database/source-config")
     const customTable = await getCustomSourceTable()
     if (customTable) customSources = await customTable.getActive()
+    else degraded = true
   } catch (e) {
+    degraded = true
     logger.error("Search API: custom sources fetch failed", e)
   }
 
@@ -36,13 +39,15 @@ async function loadCustomAndOverrides() {
     const { getOverrideTable } = await import("#/database/source-config")
     const overrideTable = await getOverrideTable()
     if (overrideTable) overrides = await overrideTable.getAll()
+    else degraded = true
   } catch (e) {
+    degraded = true
     logger.error("Search API: overrides fetch failed", e)
   }
 
   const overrideMap = new Map<string, SourceOverride>()
   overrides.forEach(o => overrideMap.set(o.source_id, o))
-  return { customSources, overrideMap }
+  return { customSources, overrideMap, degraded }
 }
 
 function parseCustomTags(raw?: string): string[] {
@@ -103,7 +108,7 @@ function buildSearchableSources(
   return allSources
 }
 
-function scoreSourceMatch(src: SearchableSource, q: string) {
+export function scoreSourceMatch(src: SearchableSource, q: string) {
   const idLower = src.id.toLowerCase()
   const nameLower = src.name.toLowerCase()
   let matchStrength = 0
@@ -138,16 +143,41 @@ function scoreSourceMatch(src: SearchableSource, q: string) {
   }
 }
 
+function escapeSqlLike(input: string): string {
+  return input.replace(/[\\%_]/g, ch => `\\${ch}`)
+}
+
 async function searchCachedArticles(allSources: SearchableSource[], q: string) {
-  const contentMatches: any[] = []
+  const rawMatches: Array<{
+    id: string | number
+    title: string
+    rawUrl: string
+    rawMobileUrl?: string
+    pubDate?: string | number
+    sourceId: string
+    sourceName: string
+    sourceColor: string
+    score: number
+    matchReason: string
+  }> = []
   let scannedCaches = 0
 
   try {
     const cache = await getCacheTable()
     if (!cache) throw new Error("Cache database unavailable")
     const db = useDatabase()
-    const rows = (await db.prepare("SELECT id, data, updated FROM cache").all()) as any
-    const cacheRows = (rows?.results ?? rows ?? []) as any[]
+    const activeIds = allSources.map(s => s.id)
+    if (!activeIds.length) return { contentMatches: [], scannedCaches: 0, contentError: false }
+
+    const likePattern = `%${escapeSqlLike(q)}%`
+    const cacheRows: any[] = []
+    for (let offset = 0; offset < activeIds.length; offset += 75) {
+      const batch = activeIds.slice(offset, offset + 75)
+      const rows = (await db.prepare(
+        `SELECT id, data, updated FROM cache WHERE id IN (${batch.map(() => "?").join(",")}) AND lower(data) LIKE ? ESCAPE '\\'`,
+      ).all(...batch, likePattern)) as any
+      cacheRows.push(...((rows?.results ?? rows ?? []) as any[]))
+    }
     scannedCaches = cacheRows.length
 
     const activeSourcesMap = new Map(allSources.map(s => [s.id, s]))
@@ -160,25 +190,25 @@ async function searchCachedArticles(allSources: SearchableSource[], q: string) {
       try {
         const parsed = JSON.parse(row.data)
         items = Array.isArray(parsed) ? parsed : []
-      } catch {}
+      } catch (e) {
+        logger.warn?.(`Search API: corrupt cache row for ${row.id}`, e)
+      }
 
       const hoursAge = (now - row.updated) / (1000 * 3600)
       const freshnessPenalty = hoursAge / 6
 
       items.forEach((item) => {
         if (typeof item?.title !== "string") return
-        const safeUrl = sanitizeHttpUrl(item.url)
-        if (!safeUrl) return
         const titleLower = item.title.toLowerCase()
         const matchStrength = titleLower.startsWith(q) ? 5 : titleLower.includes(q) ? 3 : 0
         if (matchStrength === 0) return
-        const safeMobileUrl = item.mobileUrl ? sanitizeHttpUrl(item.mobileUrl) || undefined : undefined
-        contentMatches.push({
+        if (typeof item.url !== "string" || !item.url) return
+        rawMatches.push({
           id: item.id,
           title: item.title,
-          url: safeUrl,
-          mobileUrl: safeMobileUrl,
-          pubDate: item.pubDate,
+          rawUrl: item.url,
+          rawMobileUrl: item.mobileUrl,
+          pubDate: item.pubDate ?? (typeof item.extra?.date === "string" || typeof item.extra?.date === "number" ? item.extra.date : undefined),
           sourceId: src.id,
           sourceName: src.name,
           sourceColor: src.color,
@@ -189,14 +219,33 @@ async function searchCachedArticles(allSources: SearchableSource[], q: string) {
     })
   } catch (e) {
     logger.error("Search API: content search failed", e)
-    return { contentMatches, scannedCaches, contentError: true }
+    return { contentMatches: [], scannedCaches, contentError: true }
   }
 
-  contentMatches.sort((a, b) => b.score - a.score)
+  rawMatches.sort((a, b) => b.score - a.score)
+  const contentMatches: any[] = []
+  for (const m of rawMatches) {
+    if (contentMatches.length >= 20) break
+    const safeUrl = sanitizeHttpUrl(m.rawUrl)
+    if (!safeUrl) continue
+    const safeMobileUrl = m.rawMobileUrl ? sanitizeHttpUrl(m.rawMobileUrl) || undefined : undefined
+    contentMatches.push({
+      id: m.id,
+      title: m.title,
+      url: safeUrl,
+      mobileUrl: safeMobileUrl,
+      pubDate: m.pubDate,
+      sourceId: m.sourceId,
+      sourceName: m.sourceName,
+      sourceColor: m.sourceColor,
+      score: m.score,
+      matchReason: m.matchReason,
+    })
+  }
   return { contentMatches, scannedCaches, contentError: false }
 }
 
-function determineIntent(hasSourceIntent: boolean, contentCount: number): "source" | "content" | "mixed" {
+export function determineIntent(hasSourceIntent: boolean, contentCount: number): "source" | "content" | "mixed" {
   if (hasSourceIntent && contentCount === 0) return "source"
   if (!hasSourceIntent && contentCount > 0) return "content"
   return "mixed"
@@ -214,7 +263,21 @@ export default defineEventHandler(async (event) => {
       intent: "mixed",
       sources: [],
       items: [],
-      debug: { query: q, scannedCaches: 0, matchingArticlesCount: 0 },
+    }
+  }
+
+  const edgeCache = (globalThis as any).caches?.default as {
+    match: (req: string) => Promise<Response | undefined>
+    put: (req: string, res: Response) => Promise<void>
+  } | undefined
+  const canonicalCacheUrl = edgeCache
+    ? new URL(`/api/search?q=${encodeURIComponent(q)}`, getRequestURL(event).origin).toString()
+    : undefined
+  if (edgeCache && canonicalCacheUrl) {
+    const cached = await edgeCache.match(canonicalCacheUrl).catch(() => undefined)
+    if (cached) {
+      setHeader(event, "Cache-Control", "public, max-age=15, s-maxage=60, stale-while-revalidate=120")
+      return await cached.json()
     }
   }
 
@@ -224,7 +287,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 429, message: "Search requests are too frequent" })
   }
 
-  const { customSources, overrideMap } = await loadCustomAndOverrides()
+  const { customSources, overrideMap, degraded } = await loadCustomAndOverrides()
   const allSources = buildSearchableSources(customSources, overrideMap)
 
   const sourceMatches = allSources
@@ -232,26 +295,33 @@ export default defineEventHandler(async (event) => {
     .filter((m): m is NonNullable<typeof m> => m !== null)
     .sort((a, b) => b.score - a.score)
 
-  const { contentMatches, scannedCaches, contentError } = await searchCachedArticles(allSources, q)
+  const { contentMatches, contentError } = await searchCachedArticles(allSources, q)
   if (contentError && sourceMatches.length === 0) {
     throw createError({ statusCode: 503, message: "Search service temporarily unavailable" })
   }
 
-  setHeader(
-    event,
-    "Cache-Control",
-    contentError ? "no-store" : "public, max-age=15, s-maxage=60, stale-while-revalidate=120",
-  )
+  const cacheable = !contentError && !degraded
+  const cacheControl = cacheable
+    ? "public, max-age=15, s-maxage=60, stale-while-revalidate=120"
+    : "no-store"
+  setHeader(event, "Cache-Control", cacheControl)
 
-  return {
+  const payload = {
     intent: determineIntent(sourceMatches.length > 0, contentMatches.length),
     sources: sourceMatches.slice(0, 10),
     items: contentMatches.slice(0, 20),
     ...(contentError ? { contentError: true } : {}),
-    debug: {
-      query: q,
-      scannedCaches,
-      matchingArticlesCount: contentMatches.length,
-    },
   }
+
+  if (edgeCache && canonicalCacheUrl && cacheable) {
+    const cacheRes = new Response(JSON.stringify(payload), {
+      headers: {
+        "Content-Type": "application/json",
+        "Cache-Control": cacheControl,
+      },
+    })
+    event.waitUntil?.(edgeCache.put(canonicalCacheUrl, cacheRes).catch(() => {}))
+  }
+
+  return payload
 })

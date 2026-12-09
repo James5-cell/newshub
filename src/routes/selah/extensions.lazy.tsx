@@ -1,6 +1,6 @@
-import { useTitle } from "react-use"
 import { Link, createLazyFileRoute } from "@tanstack/react-router"
 import { SELAH_CWS_URLS } from "../../utils/selah-cws"
+import { usePageMeta } from "~/hooks/useClientUtils"
 
 export const Route = createLazyFileRoute("/selah/extensions")({
   component: SelahExtensionsPage,
@@ -15,7 +15,6 @@ export interface SelahExtensionItem {
   description: string
   cwsUrl: string
   icon: string
-  guideAnchor: string
   highlights: string[]
 }
 
@@ -45,7 +44,6 @@ const EXTENSION_GROUPS: SelahExtensionGroup[] = [
         description: "本地优先的短期网页暂存与回访工具。在初步阅读后，将有研究价值或暂时没时间读完的网页放入临时队列，方便集中分类处理、再次阅读或归档（注：非永久书签管理器、文件夹系统或知识库）。",
         cwsUrl: SELAH_CWS_URLS.hold,
         icon: "i-ph:push-pin-duotone",
-        guideAnchor: "/selah/guide#hold" as any,
         highlights: ["本地优先暂存", "短期回访队列", "非永久书签栏"],
       },
       {
@@ -57,7 +55,6 @@ const EXTENSION_GROUPS: SelahExtensionGroup[] = [
         description: "拒绝无止境无限划屏。Selah Pace 为长文章提供温和的阅读专注倒计时与本地会话跟踪，帮助你在开放网页中建立可控、有意识的深度阅读习惯（注：无排行榜、成就与打卡焦虑）。",
         cwsUrl: SELAH_CWS_URLS.pace,
         icon: "i-ph:timer-duotone",
-        guideAnchor: "/selah/guide#pace" as any,
         highlights: ["自定义阅读倒计时", "本地专注会话记录", "无压力温和提醒"],
       },
       {
@@ -69,7 +66,6 @@ const EXTENSION_GROUPS: SelahExtensionGroup[] = [
         description: "专为视频学习与研究打造的无干扰跨语言阅读工具。实时生成毫秒级双语字幕，一键提取结构化时间戳转写供 AI（ChatGPT / Claude / Gemini）分析，并支持在播放中随手捕获高价值金句与定向跳转分享。所有偏好与笔记均基于本地存储，无追踪、无账号依赖。",
         cwsUrl: SELAH_CWS_URLS.bridge,
         icon: "i-ph:subtitles-duotone",
-        guideAnchor: "/selah/guide#bridge" as any,
         highlights: ["实时双语字幕 (15 种语言)", "结构化 AI 转写与 Prompt 导出", "关键片段书签与深度链接分享"],
       },
     ],
@@ -90,7 +86,6 @@ const EXTENSION_GROUPS: SelahExtensionGroup[] = [
         description: "专为长文与新闻设计的纯净视图助手。一键消除侧栏、弹窗与干扰悬浮物，保留正文、标题与必需图片，让眼睛专注于文字本身。",
         cwsUrl: SELAH_CWS_URLS.reader,
         icon: "i-ph:book-open-duotone",
-        guideAnchor: "/selah/guide#reader" as any,
         highlights: ["一键提取正文", "自定义字号与行宽", "无缝适配深浅色"],
       },
       {
@@ -102,7 +97,6 @@ const EXTENSION_GROUPS: SelahExtensionGroup[] = [
         description: "无感融入网页的轻量翻译扩展。支持网页全篇行间双语对照、选定段落翻译与专业术语划词即译，保持原生浏览节奏无中断。",
         cwsUrl: SELAH_CWS_URLS.translate,
         icon: "i-ph:translate-duotone",
-        guideAnchor: "/selah/guide#translate" as any,
         highlights: ["行间双语对照", "划词术语小卡片", "保持原生阅读节奏"],
       },
       {
@@ -114,7 +108,6 @@ const EXTENSION_GROUPS: SelahExtensionGroup[] = [
         description: "专注选中文本的即时听读助手。选中任意段落或语句后一键朗读，支持语速调节、标准浏览器本地 TTS 发音与可选 AI 接口接入（注：仅针对选中文本发音，不支持全篇朗读或熄屏后台播放）。",
         cwsUrl: SELAH_CWS_URLS.listen,
         icon: "i-ph:headphones-duotone",
-        guideAnchor: "/selah/guide#listen" as any,
         highlights: ["划词选中文本即读", "本地 TTS / AI 接口", "语速微调控制"],
       },
       {
@@ -126,7 +119,6 @@ const EXTENSION_GROUPS: SelahExtensionGroup[] = [
         description: "专为当前页面设计的智能阅读 Copilot。无需离开页面，即可对长文进行即时提炼、关键点总结或深度追问，帮你快速掌握内容精髓。",
         cwsUrl: SELAH_CWS_URLS.pagefirst,
         icon: "i-ph:sparkles-duotone",
-        guideAnchor: "/selah/guide#pagefirst" as any,
         highlights: ["页面上下文即时对话", "一键提炼核心要点", "无缝融入原生阅读"],
       },
     ],
@@ -134,7 +126,11 @@ const EXTENSION_GROUPS: SelahExtensionGroup[] = [
 ]
 
 function SelahExtensionsPage() {
-  useTitle("Selah 扩展清单 | NewsHub")
+  usePageMeta({
+    title: "Selah 扩展清单 | NewsHub",
+    description: "7 款 Selah Chrome 阅读扩展完整介绍与 Chrome 应用商店直达链接。",
+    canonicalPath: "/selah/extensions",
+  })
   return (
     <div className="space-y-12 py-2">
       {/* Page Header */}

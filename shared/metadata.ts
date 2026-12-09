@@ -25,7 +25,7 @@ export const columns = {
     zh: "最热",
   },
   news: {
-    zh: "新聞",
+    zh: "新闻",
   },
   more: {
     zh: "来源",

@@ -21,5 +21,6 @@ jobs:
           CF_PAGES: '1'
       - run: pnpm typecheck
       - run: pnpm lint
-      - run: pnpm test --run
+      - run: pnpm exec vitest run
+      - run: pnpm build
       - run: pnpm audit --prod --audit-level high

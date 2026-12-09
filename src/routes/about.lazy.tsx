@@ -1,12 +1,17 @@
-import { useTitle } from "react-use"
 import { Link, createLazyFileRoute } from "@tanstack/react-router"
+import { usePageMeta } from "~/hooks/useClientUtils"
 
 export const Route = createLazyFileRoute("/about")({
   component: AboutComponent,
 })
 
 function AboutComponent() {
-  useTitle("关于 NewsHub | NewsHub")
+  usePageMeta({
+    title: "关于 NewsHub | NewsHub",
+    description: "postsoma-2050 NewsHub 的使命、系统架构、数据源抓取机制、隐私与统计说明以及 AI 检索指南。",
+    canonicalPath: "/about",
+  })
+
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "AboutPage",
@@ -17,7 +22,7 @@ function AboutComponent() {
       "@type": "Organization",
       "name": "postsoma-2050 NewsHub",
       "url": "https://news.postsoma-2050.com/",
-      "logo": "https://news.postsoma-2050.com/icon-512x512.png"
+      "logo": "https://news.postsoma-2050.com/icon-512x512.png",
     },
     "breadcrumb": {
       "@type": "BreadcrumbList",
@@ -26,16 +31,16 @@ function AboutComponent() {
           "@type": "ListItem",
           "position": 1,
           "name": "首页",
-          "item": "https://news.postsoma-2050.com/"
+          "item": "https://news.postsoma-2050.com/",
         },
         {
           "@type": "ListItem",
           "position": 2,
           "name": "关于我们",
-          "item": "https://news.postsoma-2050.com/about"
-        }
-      ]
-    }
+          "item": "https://news.postsoma-2050.com/about",
+        },
+      ],
+    },
   }
 
   return (
@@ -71,7 +76,13 @@ function AboutComponent() {
         <div className="space-y-3">
           <h2 className="text-xl font-semibold text-white">技术与数据</h2>
           <p className="text-base md:text-sm text-neutral-300 leading-7">
-            前端使用 React、Vite 和 TanStack Router &amp; Query；服务端使用 Nitro (h3)、db0 数据层，并提供 MCP 接口。项目支持 Cloudflare D1 和 Pages 部署。
+            前端使用 React、Vite 和 TanStack Router &amp; Query；服务端使用 Nitro (h3) 与 db0 数据层，支持 Cloudflare D1/Pages 及 Node.js/Docker 自托管部署（Node.js 部署提供 MCP 接口）。
+          </p>
+        </div>
+        <div className="space-y-3">
+          <h2 className="text-xl font-semibold text-white">隐私与统计说明</h2>
+          <p className="text-base md:text-sm text-neutral-300 leading-7">
+            游客浏览与刷新无需登录，关注列表默认保存在本地浏览器中；GitHub OAuth 仅用于保存个人订阅偏好或管理员配置。线上站点使用 Google Analytics 4 与 Umami 收集匿名访问统计，不出售个人数据。
           </p>
         </div>
       </section>
@@ -90,13 +101,12 @@ function AboutComponent() {
         <p className="text-base md:text-sm text-neutral-400 leading-relaxed">网站引用示例：NewsHub — postsoma-2050，https://news.postsoma-2050.com/</p>
       </section>
 
-      {/* Compliance & Footer Link */}
       <section className="text-center pt-4 border-t border-white/10">
         <Link
           to="/"
           className="inline-flex items-center gap-2 text-sm text-neutral-400 hover:text-white transition-colors"
         >
-          <span className="i-ph:arrow-left-bold" />
+          <span className="i-ph:arrow-left-bold" aria-hidden="true" />
           返回 NewsHub 首页
         </Link>
       </section>

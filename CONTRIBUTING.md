@@ -133,17 +133,17 @@ For completely new sources, create a new file in `/server/sources/` named after 
 After adding or modifying source files, run the following command to regenerate the necessary files:
 
 ```bash
-npm run presource
+pnpm run presource
 ```
 
-This will update the `sources.json` file and any other necessary configuration.
+This will update `shared/sources.json` and `shared/pinyin.json`.
 
 ### 5. Test Your Changes
 
 Start the development server to test your changes:
 
 ```bash
-npm run dev
+pnpm run dev
 ```
 
 Access the application in your browser and ensure that your new source is appearing and working correctly.

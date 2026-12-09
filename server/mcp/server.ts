@@ -6,10 +6,10 @@ import packageJSON from "../../package.json"
 import { description } from "./desc.js"
 import { refreshSource } from "#/utils/refresh"
 
-export function getServer() {
+export function getServer(beforeRefresh?: () => Promise<void>) {
   const server = new McpServer(
     {
-      name: "NewsNow",
+      name: "NewsHub",
       version: packageJSON.version,
     },
     { capabilities: { logging: {} } },
@@ -29,7 +29,7 @@ export function getServer() {
       }
       n = Math.min(Math.floor(n), 30)
 
-      const res = await refreshSource(id)
+      const res = await refreshSource(id, { beforeRefresh })
       return {
         content: res.items.slice(0, n).flatMap((item) => {
           const safeUrl = sanitizeHttpUrl(item.url)
@@ -43,7 +43,7 @@ export function getServer() {
     },
   )
 
-  server.server.onerror = console.error.bind(console)
+  server.server.onerror = err => logger.error("MCP server error:", err)
 
   return server
 }

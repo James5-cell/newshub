@@ -188,6 +188,9 @@ interface RefreshSourceOptions {
   force?: boolean
   definition?: RefreshDefinition
   beforeRefresh?: () => Promise<void>
+  preloadedCache?: CacheInfo
+  preloadedStatus?: SourceStatus
+  skipPrecheck?: boolean
 }
 
 // Fast in-instance deduplication, backed by an atomic D1 lease across instances.
@@ -198,14 +201,15 @@ export async function refreshSource(id: string, options: RefreshSourceOptions = 
 
   const cacheTable = await getCacheTable()
   if (!cacheTable) throw createError({ statusCode: 503, message: "共享缓存暂时不可用，请稍后重试" })
-  const cache = await cacheTable.get(canonicalId)
+  const cache = options.skipPrecheck ? options.preloadedCache : await cacheTable.get(canonicalId)
   const now = Date.now()
   const freshHit = checkFreshCache(canonicalId, cache, definition.interval, now, options.force)
   if (freshHit) return freshHit
 
   const statusTable = await getSourceStatusTable()
   if (!statusTable) throw createError({ statusCode: 503, message: "更新状态暂时不可用，请稍后重试" })
-  const backoffHit = checkFailureBackoff(canonicalId, cache, await statusTable.get(canonicalId), now, options.force)
+  const currentStatus = options.skipPrecheck ? options.preloadedStatus : await statusTable.get(canonicalId)
+  const backoffHit = checkFailureBackoff(canonicalId, cache, currentStatus, now, options.force)
   if (backoffHit) return backoffHit
 
   // Run caller-specific checks (such as per-IP rate limiting) before joining shared inflight work.
@@ -281,7 +285,11 @@ export async function refreshSourceBatch(ids: string[], preloadedDefinitions?: R
   const due = definitions.filter(source => now >= nextRefreshAt(source))
   const healthyDue = due
     .filter(source => statuses.get(source.id)?.status !== "failed")
-    .sort((a, b) => (caches.get(a.id)?.updated ?? 0) - (caches.get(b.id)?.updated ?? 0))
+    .sort((a, b) => {
+      const overdueRatioA = (now - (caches.get(a.id)?.updated ?? 0)) / a.interval
+      const overdueRatioB = (now - (caches.get(b.id)?.updated ?? 0)) / b.interval
+      return overdueRatioB - overdueRatioA
+    })
   const failingDue = due
     .filter(source => statuses.get(source.id)?.status === "failed")
     .sort((a, b) => (statuses.get(a.id)?.last_attempt_at ?? 0) - (statuses.get(b.id)?.last_attempt_at ?? 0))
@@ -319,7 +327,12 @@ export async function refreshSourceBatch(ids: string[], preloadedDefinitions?: R
   // Bound both upstream concurrency and per-invocation work on Workers Free.
   await Promise.all(selected.map(async (source) => {
     try {
-      const response = await refreshSource(source.id, { definition: source })
+      const response = await refreshSource(source.id, {
+        definition: source,
+        preloadedCache: caches.get(source.id),
+        preloadedStatus: statuses.get(source.id),
+        skipPrecheck: true,
+      })
       responses.set(source.id, response)
       if (response.status === "stale") errors.push({ id: source.id, message: "来源暂未更新，保留上次内容" })
     } catch (error) {

@@ -3,6 +3,15 @@ import type { SourceID, SourceResponse } from "@shared/types"
 import { sources } from "@shared/sources"
 import { cacheSources } from "./data"
 
+const redirectAliases = new Map<SourceID, SourceID[]>()
+for (const [id, source] of Object.entries(sources)) {
+  if (source.redirect) {
+    const list = redirectAliases.get(source.redirect) ?? []
+    list.push(id as SourceID)
+    redirectAliases.set(source.redirect, list)
+  }
+}
+
 export function toTimestampMs(value?: number | string): number {
   if (typeof value === "number") return Number.isFinite(value) ? value : 0
   if (typeof value === "string" && value.trim()) {
@@ -16,7 +25,7 @@ export function toTimestampMs(value?: number | string): number {
 
 export function applySourceResponses(queryClient: QueryClient, responses: SourceResponse[]) {
   for (const response of responses) {
-    const aliases = Object.entries(sources).filter(([, source]) => source.redirect === response.id).map(([id]) => id as SourceID)
+    const aliases = redirectAliases.get(response.id) ?? []
     for (const id of [response.id, ...aliases]) {
       const previous = cacheSources.get(id)
       const prevTime = previous ? toTimestampMs(previous.updatedTime) : -1

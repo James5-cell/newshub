@@ -7,6 +7,7 @@ const PUBLIC_API_PATHS = [
   "/api/s",
   "/api/s/entire",
   "/api/latest",
+  "/api/health",
   "/api/mcp",
   "/api/status",
   "/api/refresh",
@@ -15,8 +16,9 @@ const PUBLIC_API_PATHS = [
   "/api/source-overrides",
   "/api/custom-sources",
   "/api/enable-login",
+  "/api/me/logout",
 ]
-const AUTH_INSPECTED_PREFIXES = ["/api/s", "/api/me", "/api/admin", "/api/refresh", "/api/status"]
+const AUTH_INSPECTED_PREFIXES = ["/api/me", "/api/admin", "/api/refresh", "/api/status"]
 const STRICT_AUTH_PREFIXES = ["/api/me", "/api/admin"]
 const STRICT_AUTH_EXEMPT_PATHS = new Set(["/api/me/logout"])
 const SAFE_METHODS = ["GET", "HEAD", "OPTIONS"]
@@ -27,7 +29,9 @@ function matchesApiPrefix(pathname: string, prefix: string): boolean {
 
 function handleDisabledLogin(event: H3Event, pathname: string) {
   event.context.disabledLogin = true
-  if (!PUBLIC_API_PATHS.includes(pathname) && !pathname.startsWith("/api/cron/")) {
+  if (!PUBLIC_API_PATHS.includes(pathname)
+    && !pathname.startsWith("/api/cron/")
+    && !pathname.startsWith("/api/s/column/")) {
     throw createError({ statusCode: 506, message: "Server not configured, disable login" })
   }
 }
@@ -36,11 +40,21 @@ async function verifyRequestSession(event: H3Event, url: URL) {
   const cookie = getCookie(event, "newshub_session")
   const token = cookie || getHeader(event, "Authorization")?.replace(/^Bearer\s+/i, "")?.trim()
   const origin = getHeader(event, "origin")
+  const referer = getHeader(event, "referer")
   const secFetchSite = getHeader(event, "sec-fetch-site")
+  const expectedOrigin = process.env.PUBLIC_ORIGIN || url.origin
   if (cookie && !SAFE_METHODS.includes(event.method)) {
-    const originMismatch = Boolean(origin && origin !== url.origin)
+    const originMismatch = Boolean(origin && origin !== expectedOrigin)
+    let refererMismatch = false
+    if (!origin && referer) {
+      try {
+        refererMismatch = new URL(referer).origin !== expectedOrigin
+      } catch {
+        refererMismatch = true
+      }
+    }
     const crossSiteFetch = Boolean(!origin && secFetchSite && secFetchSite !== "same-origin" && secFetchSite !== "none")
-    if (originMismatch || crossSiteFetch) {
+    if (originMismatch || refererMismatch || crossSiteFetch) {
       throw createError({ statusCode: 403, message: "Cross-origin session request denied" })
     }
   }
@@ -56,7 +70,8 @@ async function verifyRequestSession(event: H3Event, url: URL) {
     const { payload } = await jwtVerify(token, new TextEncoder().encode(process.env.JWT_SECRET), { algorithms: ["HS256"] }) as {
       payload?: { id?: string, type?: string, name?: string, avatar?: string, iss?: string }
     }
-    if (payload?.iss !== "newshub-oauth" && payload?.id && payload?.type) {
+    const validIssuer = !payload?.iss || payload.iss === "newshub-session"
+    if (validIssuer && typeof payload?.id === "string" && payload.id && typeof payload?.type === "string" && payload.type) {
       event.context.user = {
         id: payload.id,
         type: payload.type,

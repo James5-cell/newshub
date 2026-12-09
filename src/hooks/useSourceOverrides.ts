@@ -4,7 +4,7 @@ import { myFetch } from "~/utils"
 
 const LOCAL_STORAGE_CACHE_KEY = "source_overrides_cache"
 
-export function useSourceOverrides() {
+export function useSourceOverrides(enabled = true) {
   const { data, isLoading, refetch } = useQuery({
     queryKey: ["source-overrides"],
     queryFn: async () => {
@@ -15,6 +15,7 @@ export function useSourceOverrides() {
       } catch { }
       return ids
     },
+    enabled,
     initialData: () => {
       try {
         const cached = safeStorage.getItem(LOCAL_STORAGE_CACHE_KEY)

@@ -43,8 +43,8 @@ export function Header() {
   return (
     <>
       <span className="flex justify-self-start items-center">
-        <Link to="/" className="flex gap-2 items-center" title="NewsHub 首页">
-          <svg viewBox="0 0 512 512" className="w-9 h-9 flex-shrink-0" aria-label="logo">
+        <Link to="/" className="flex gap-2 items-center" title="NewsHub 首页" aria-label="NewsHub 首页">
+          <svg viewBox="0 0 512 512" className="w-9 h-9 flex-shrink-0" aria-hidden="true">
             <defs>
               <linearGradient id="navLogoGrad" x1="0%" y1="0%" x2="100%" y2="100%">
                 <stop offset="0%" stopColor="#FF3B30" />
@@ -97,7 +97,7 @@ export function Header() {
                   : "text-white/50 hover:text-white/85 hover:bg-white/[0.04]"
               )}
             >
-              <span className="i-ph:star-duotone text-amber-400/90 text-sm" />
+              <span className="i-ph:star-duotone text-amber-400/90 text-sm" aria-hidden="true" />
               <span>关注</span>
             </Link>
           </div>
