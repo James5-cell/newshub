@@ -25,8 +25,10 @@ function decodeBuffer(bytes: Uint8Array, charset?: string): string {
   return new TextDecoder().decode(bytes)
 }
 
+export const DEFAULT_MAX_FEED_BYTES = 3 * 1024 * 1024
+
 // Bound downloaded bytes before XML/JSON parsing, including chunked responses.
-export async function fetchFeed(url: string, signal?: AbortSignal, maxBytes = 512 * 1024): Promise<string> {
+export async function fetchFeed(url: string, signal?: AbortSignal, maxBytes = DEFAULT_MAX_FEED_BYTES): Promise<string> {
   const controller = new AbortController()
   const abort = () => controller.abort()
   if (signal?.aborted) controller.abort()

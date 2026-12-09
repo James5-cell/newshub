@@ -132,7 +132,7 @@ export default defineEventHandler(async (event) => {
 
     let response: unknown
     try {
-      response = await fetchFeed(targetUrl, undefined, 2 * 1024 * 1024)
+      response = await fetchFeed(targetUrl)
     } catch (err: any) {
       logger.warn?.(`Admin feed discover failed for ${targetUrl}:`, err)
       if (isRssHub || directUrl) {

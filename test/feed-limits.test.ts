@@ -1,10 +1,15 @@
 import { afterEach, expect, it, vi } from "vitest"
-import { fetchFeed } from "#/utils/feed-fetch"
+import { DEFAULT_MAX_FEED_BYTES, fetchFeed } from "#/utils/feed-fetch"
 import { parseRSS } from "#/utils/rss2json"
 afterEach(() => vi.unstubAllGlobals())
 it("rejects chunked oversized feeds before parsing", async () => {
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("x".repeat(512 * 1024 + 1))))
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("x".repeat(DEFAULT_MAX_FEED_BYTES + 1))))
   await expect(fetchFeed("https://example.com/feed")).rejects.toThrow("size limit")
+})
+it("allows feeds above 512KB up to DEFAULT_MAX_FEED_BYTES", async () => {
+  const payload = JSON.stringify({ items: [{ title: "ok", pad: "x".repeat(1100 * 1024) }] })
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(payload)))
+  await expect(fetchFeed("https://example.com/feed")).resolves.toBe(payload)
 })
 it("rejects custom XML entity declarations", () => {
   expect(() => parseRSS('<!DOCTYPE rss [<!ENTITY text "value">]><rss/>')).toThrow("declarations")
