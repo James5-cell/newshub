@@ -9,10 +9,11 @@ import { sources } from "@shared/sources"
 import { Link } from "@tanstack/react-router"
 import { DndContext } from "../common/dnd"
 import { useSortable } from "../common/dnd/useSortable"
+import { NavBar } from "../navbar"
 import type { ItemsProps } from "./card"
 import { CardWrapper } from "./card"
 import { useMedia, useThrottleFn } from "~/hooks/useClientUtils"
-import { compactReaderQuery } from "~/utils"
+import { compactReaderQuery } from "~/styles/breakpoints"
 import { columnSourcesAtom, currentColumnIDAtom, currentSourcesAtom } from "~/atoms"
 import { primitiveMetadataAtom } from "~/atoms/primitiveMetadataAtom"
 import { customSourceMapAtom } from "~/hooks/useCustomSources"
@@ -146,57 +147,62 @@ export function Dnd() {
 
   if (!allItems.length) {
     return (
-      <div className="py-16 px-4 text-center text-sm text-neutral-400" role="status">
-        {currentColumnID === "focus" ? (
-          <>
-            <p className="text-base text-neutral-200 mb-2">还没有关注的来源</p>
-            <p>在新闻来源卡片上点击星标，即可在这里查看。</p>
-            <Link to="/c/$column" params={{ column: "hottest" }} className="inline-block mt-4 text-red-300 hover:text-red-200 underline underline-offset-4">浏览热门来源</Link>
-          </>
-        ) : isCatError ? (
-          <div className="space-y-3">
-            <p>来源清单加载失败，请检查网络后重试。</p>
-            <button type="button" onClick={() => void refetchCategories()} className="min-h-11 px-4 rounded-lg border border-white/15 text-red-300 hover:text-red-200 hover:bg-white/5">
-              重新加载
-            </button>
-          </div>
-        ) : catData ? "这个分类暂时没有内容。" : "正在加载来源…"}
-      </div>
+      <>
+        <ColumnNavigation />
+        <div className="py-space-800 px-space-200 text-center text-body text-muted" role="status">
+          {currentColumnID === "focus" ? (
+            <>
+              <p className="text-reading text-default mb-space-100">还没有关注的来源</p>
+              <p>在新闻来源卡片上点击星标，即可在这里查看。</p>
+              <Link to="/c/$column" params={{ column: "hottest" }} className="inline-block mt-space-200 text-accent hover:text-accent-hover underline">浏览热门来源</Link>
+            </>
+          ) : isCatError ? (
+            <div className="space-y-space-150">
+              <p>来源清单加载失败，请检查网络后重试。</p>
+              <button type="button" onClick={() => void refetchCategories()} className="min-h-control px-space-200 rounded-control border border-line-strong text-accent hover:text-accent-hover hover:bg-hover">
+                重新加载
+              </button>
+            </div>
+          ) : catData ? "这个分类暂时没有内容。" : "正在加载来源…"}
+        </div>
+      </>
     )
   }
 
   return (
     <DndWrapper items={allItems} onReorder={saveOrder} isSingleColumn={compact}>
-      {compact && allItems.length > 1 && (
-        <nav aria-label="切换新闻来源" className="source-switcher flex items-center justify-between gap-3 px-3 mb-2">
-          <div className="min-w-0 flex items-baseline gap-2 text-sm" aria-live="polite" aria-atomic="true">
-            <span className="truncate font-medium text-neutral-200">{nameOf(activeId)}</span>
-            <span className="shrink-0 text-xs text-neutral-400 tabular-nums">{index + 1} / {allItems.length}</span>
-          </div>
-          <div className="flex gap-1">
-            {([-1, 1] as const).map((step) => {
-              const target = index + step
-              const unavailable = target < 0 || target >= allItems.length
-              return (
-                <button key={step} type="button" aria-label={step === -1 ? "上一个来源" : "下一个来源"}
-                  aria-disabled={unavailable}
-                  tabIndex={unavailable ? -1 : undefined}
-                  onClick={() => {
-                    if (!unavailable) goTo(target)
-                  }}
-                  className="grid h-11 w-11 place-items-center rounded-lg border border-white/12 text-neutral-200 hover:bg-white/5 aria-disabled:opacity-35 aria-disabled:cursor-not-allowed"
-                >
-                  <span className={step === -1 ? "i-ph:caret-left-bold" : "i-ph:caret-right-bold"} aria-hidden="true" />
-                </button>
-              )
-            })}
-          </div>
-        </nav>
-      )}
+      <div className="reader-controls">
+        <ColumnNavigation />
+        {compact && allItems.length > 1 && (
+          <nav aria-label="切换新闻来源" className="source-switcher flex items-center justify-between gap-space-100 mb-space-100">
+            <div className="min-w-0 flex items-baseline gap-space-100 text-body" aria-live="polite" aria-atomic="true">
+              <span className="truncate font-medium text-default">{nameOf(activeId)}</span>
+              <span className="shrink-0 text-caption text-muted tabular-nums">{index + 1} / {allItems.length}</span>
+            </div>
+            <div className="flex gap-space-050">
+              {([-1, 1] as const).map((step) => {
+                const target = index + step
+                const unavailable = target < 0 || target >= allItems.length
+                return (
+                  <button key={step} type="button" aria-label={step === -1 ? "上一个来源" : "下一个来源"}
+                    aria-disabled={unavailable}
+                    tabIndex={unavailable ? -1 : undefined}
+                    onClick={() => {
+                      if (!unavailable) goTo(target)
+                    }}
+                    className="grid h-control w-control place-items-center rounded-control border border-line-strong text-default hover:bg-hover aria-disabled:opacity-35 aria-disabled:cursor-not-allowed"
+                  >
+                    <span className={step === -1 ? "i-ph:caret-left-bold" : "i-ph:caret-right-bold"} aria-hidden="true" />
+                  </button>
+                )
+              })}
+            </div>
+          </nav>
+        )}
+      </div>
       <ol
         ref={setRail}
-        className={compact ? "news-source-rail relative flex overflow-x-auto snap-x snap-mandatory gap-3" : "grid gap-5"}
-        style={compact ? undefined : { gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 350px), 1fr))" }}
+        className={compact ? "news-source-rail relative flex overflow-x-auto snap-x snap-mandatory" : "news-grid"}
         onScroll={compact ? event => {
           const list = event.currentTarget
           if (list.children.length < 2 || list.clientWidth !== railWidth.current) return
@@ -232,6 +238,14 @@ export function Dnd() {
       </ol>
       <p className="sr-only" role="status">{announcement}</p>
     </DndWrapper>
+  )
+}
+
+function ColumnNavigation() {
+  return (
+    <div className="column-navigation flex justify-center s:hidden mb-space-100">
+      <NavBar />
+    </div>
   )
 }
 
@@ -286,25 +300,25 @@ function CardOverlay({ id }: { id: SourceID }) {
 
   return (
     <div className={$(
-      "flex flex-col p-4 backdrop-blur-5",
-      "bg-white/[0.06] border border-white/[0.1]",
-      !isiOS() && "rounded-xl",
+      "flex flex-col p-space-200 backdrop-blur-5",
+      "bg-surface border border-line",
+      !isiOS() && "rounded-card",
     )}
     >
-      <div className="flex justify-between mx-2 items-center">
-        <div className="flex gap-2.5 items-center">
+      <div className="flex justify-between mx-space-100 items-center">
+        <div className="flex gap-space-100 items-center">
           <div
-            className="w-7 h-7 rounded-full bg-cover bg-center border border-white/8"
+            className="w-source h-source rounded-full bg-cover bg-center border border-line"
             style={{
               backgroundImage: iconUrl ? `url(${iconUrl})` : undefined,
             }}
           />
           <span className="flex flex-col">
-            <span className="text-base font-medium op-80">{name}</span>
-            <span className="text-[10px] op-30">拖拽中</span>
+            <span className="text-reading font-medium op-80">{name}</span>
+            <span className="text-caption op-30">拖拽中</span>
           </span>
         </div>
-        <div className="flex gap-2 text-sm op-40">
+        <div className="flex gap-space-100 text-body op-40">
           <button
             type="button"
             aria-label="拖拽排序"
@@ -330,8 +344,8 @@ function SortableCardWrapper({ id, order, readerColumn, readerState, waitForBatc
 
   useEffect(() => {
     if (OverlayContainer) {
-      OverlayContainer.classList.add("bg-base")
-      if (!isiOS()) OverlayContainer.classList.add("rounded-2xl")
+      OverlayContainer.classList.add("bg-raised")
+      if (!isiOS()) OverlayContainer.classList.add("rounded-card")
     }
   }, [OverlayContainer])
 

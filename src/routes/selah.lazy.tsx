@@ -15,21 +15,21 @@ function SelahLayout() {
   ]
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-4 md:py-8 space-y-8">
+    <div className="reader-document py-space-200 s:py-space-400 space-y-space-400">
       {/* Product Container Header in Page Body */}
-      <section className="space-y-5 border-b border-white/10">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <section className="space-y-space-250 border-b border-line">
+        <div className="flex flex-col xs:flex-row xs:items-end justify-between gap-space-200">
           {/* Selah Product Brand Title */}
-          <div className="space-y-2">
-            <Link to="/selah" className="text-xl font-semibold text-white inline-flex items-center gap-2">
-              <span className="i-ph:circles-three-plus-duotone text-red-400 text-xl" aria-hidden="true" />
+          <div className="space-y-space-100">
+            <Link to="/selah" className="text-subheading font-semibold text-strong inline-flex items-center gap-space-100">
+              <span className="i-ph:circles-three-plus-duotone text-accent text-subheading" aria-hidden="true" />
               Selah 阅读工具
             </Link>
           </div>
         </div>
 
         {/* Selah Internal Page Tab Navigation Bar */}
-        <nav aria-label="Selah Hub 页内导航" className="flex items-center gap-2 border-b border-transparent overflow-x-auto">
+        <nav aria-label="Selah Hub 页内导航" className="flex items-center gap-space-100 border-b border-transparent overflow-x-auto">
           {navItems.map((item) => {
             const active = item.pathMatch(currentPath)
             return (
@@ -38,11 +38,11 @@ function SelahLayout() {
                 to={item.to}
                 aria-current={active ? "page" : undefined}
                 className={$(
-                  "px-3.5 py-2 text-sm font-medium transition-all relative cursor-pointer flex-shrink-0",
-                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400/80 rounded",
+                  "px-space-150 py-space-100 text-body font-medium transition-colors relative cursor-pointer flex-shrink-0",
+                  " rounded-small",
                   active
-                    ? "text-white font-semibold after:(content-[''] absolute bottom-[-1px] left-0 right-0 h-[2px] bg-red-500)"
-                    : "text-neutral-400 hover:text-neutral-200"
+                    ? "text-strong font-semibold after:(content-[''] absolute -bottom-divider left-space-0 right-space-0 h-focus bg-accent)"
+                    : "text-muted hover:text-default"
                 )}
               >
                 {item.label}

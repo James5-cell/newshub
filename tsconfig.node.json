@@ -34,6 +34,7 @@
     "dist/.nitro/types",
     "src/mascot/engine.ts",
     "src/mascot.config.ts",
-    "src/config/analytics.ts"
+    "src/config/analytics.ts",
+    "src/styles/breakpoints.ts"
   ]
 }

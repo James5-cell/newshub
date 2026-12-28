@@ -10,18 +10,19 @@ import {
   getAuthHeaders,
   normalizeCommaTags,
   parseTagsArray,
+  sourceCategoryLabels,
 } from "./shared"
 import { SourceSwitch } from "./SourceBadges"
+import { SourceListRow, SourceSkeletonRow } from "./SourceList"
 import { getSourceIconUrl } from "~/utils/source-icon"
 
 export function StaticSourceManager({ isAdmin }: { isAdmin: boolean }) {
   const queryClient = useQueryClient()
-  const { loggedIn } = useLogin()
   const [expanded, setExpanded] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [showDeletedList, setShowDeletedList] = useState(false)
 
-  const { data: overrides = [], isLoading } = useQuery({
+  const { data: overrides = [], isLoading: loadingOverrides, isError, refetch } = useQuery({
     queryKey: ["source-overrides-admin"],
     queryFn: async () => {
       const res: StaticOverride[] = await myFetch("/admin/source-overrides", {
@@ -29,9 +30,11 @@ export function StaticSourceManager({ isAdmin }: { isAdmin: boolean }) {
       })
       return res
     },
-    enabled: !!isAdmin && loggedIn,
+    enabled: isAdmin,
     retry: false,
   })
+
+  const isLoading = !isAdmin || loadingOverrides
 
   const staticSourcesList = useMemo<StaticSourceEntry[]>(() => {
     return typeSafeObjectEntries(sources).map(([id, s]) => {
@@ -42,6 +45,7 @@ export function StaticSourceManager({ isAdmin }: { isAdmin: boolean }) {
         color: s.color,
         column_id: s.column,
         type: s.type,
+        redirect: s.redirect,
         is_active: override?.is_hidden === 1 ? 0 : 1,
         is_deleted: override?.is_deleted === 1 ? 1 : 0,
         override,
@@ -155,29 +159,26 @@ export function StaticSourceManager({ isAdmin }: { isAdmin: boolean }) {
   const hiddenCount = activeStaticSources.length - STATIC_COLLAPSED_COUNT
 
   return (
-    <section className="mb-14">
-      <div className="flex items-baseline justify-between mb-1">
-        <h2 className="text-sm font-medium op-60 tracking-wide">静态来源</h2>
-        <span className="text-xs text-neutral-400">{activeStaticSources.length} 项启用</span>
+    <section className="mb-space-400" aria-labelledby="static-sources-heading">
+      <div className="flex items-baseline justify-between mb-space-100">
+        <h2 id="static-sources-heading" className="text-reading font-semibold text-strong">静态来源</h2>
+        <span className="text-caption text-muted">{isLoading ? "—" : `${activeStaticSources.length} 个来源`}</span>
       </div>
-      <p className="text-xs text-neutral-400 mb-4">权重越大排越前。读者可在首页调整来源顺序，登录后可跨设备同步。</p>
 
       {/* Bulk Toolbar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5 bg-white/[0.015] border border-white/5 rounded-xl p-3.5">
-        <div className="flex items-center gap-2 text-xs">
-          <span className="font-medium text-white/70">批量操作</span>
-          {selectedIds.size > 0 && (
-            <span className="text-[10px] bg-white/10 px-1.5 py-0.5 rounded text-white/90">已选 {selectedIds.size} 项</span>
-          )}
+      <fieldset disabled={isLoading || isError || bulkMutation.isPending} className="flex flex-wrap items-center justify-between gap-space-050 mb-space-100 disabled:opacity-50">
+        <div className="flex items-center gap-space-100 text-caption">
+          <span className="font-medium text-muted">批量操作</span>
+          {selectedIds.size > 0 && <span className="text-caption text-muted">已选 {selectedIds.size} 项</span>}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-space-100">
           {selectedIds.size === 0 ? (
             <>
               <button
                 type="button"
                 onClick={() => handleSelectAll(activeStaticSources.map(s => s.id))}
-                className="text-xs min-h-11 px-2 py-1 rounded bg-white/5 hover:bg-white/10 border border-white/5 transition-all text-white/70"
+                className="text-caption min-h-control px-space-100 py-space-050 rounded-small hover:bg-hover border border-line transition-colors text-muted"
               >
                 全选
               </button>
@@ -188,7 +189,7 @@ export function StaticSourceManager({ isAdmin }: { isAdmin: boolean }) {
                     bulkMutation.mutate({ ids: activeStaticSources.map(s => s.id), is_hidden: 1 })
                   }
                 }}
-                className="text-xs min-h-11 px-2 py-1 rounded bg-amber-500/10 hover:bg-amber-500/15 border border-amber-500/20 text-amber-300 transition-all"
+                className="text-caption min-h-control px-space-100 py-space-050 rounded-small hover:bg-hover border border-line text-default transition-colors"
               >
                 全部关闭
               </button>
@@ -197,7 +198,7 @@ export function StaticSourceManager({ isAdmin }: { isAdmin: boolean }) {
                 onClick={() => {
                   bulkMutation.mutate({ ids: activeStaticSources.map(s => s.id), is_hidden: 0 })
                 }}
-                className="text-xs min-h-11 px-2 py-1 rounded bg-emerald-500/10 hover:bg-emerald-500/15 border border-emerald-500/20 text-emerald-300 transition-all"
+                className="text-caption min-h-control px-space-100 py-space-050 rounded-small hover:bg-hover border border-line text-default transition-colors"
               >
                 全部开启
               </button>
@@ -207,7 +208,7 @@ export function StaticSourceManager({ isAdmin }: { isAdmin: boolean }) {
               <button
                 type="button"
                 onClick={handleClearSelect}
-                className="text-xs min-h-11 px-2 py-1 rounded bg-white/5 hover:bg-white/10 border border-white/5 transition-all text-white/70"
+                className="text-caption min-h-control px-space-100 py-space-050 rounded-small hover:bg-hover border border-line transition-colors text-muted"
               >
                 取消全选
               </button>
@@ -216,7 +217,7 @@ export function StaticSourceManager({ isAdmin }: { isAdmin: boolean }) {
                 onClick={() => {
                   bulkMutation.mutate({ ids: Array.from(selectedIds), is_hidden: 0 })
                 }}
-                className="text-xs min-h-11 px-2 py-1 rounded bg-emerald-500/15 hover:bg-emerald-500/20 border border-emerald-500/25 text-emerald-300 transition-all"
+                className="text-caption min-h-control px-space-100 py-space-050 rounded-small hover:bg-hover border border-line text-default transition-colors"
               >
                 开启选中
               </button>
@@ -225,18 +226,18 @@ export function StaticSourceManager({ isAdmin }: { isAdmin: boolean }) {
                 onClick={() => {
                   bulkMutation.mutate({ ids: Array.from(selectedIds), is_hidden: 1 })
                 }}
-                className="text-xs min-h-11 px-2 py-1 rounded bg-amber-500/15 hover:bg-amber-500/20 border border-amber-500/25 text-amber-300 transition-all"
+                className="text-caption min-h-control px-space-100 py-space-050 rounded-small hover:bg-hover border border-line text-default transition-colors"
               >
                 关闭选中
               </button>
               <button
                 type="button"
                 onClick={() => {
-                  if (confirm(`确定要将选中的 ${selectedIds.size} 个静态来源移出您的来源库吗？\n(此操作为排除设置，可在下方已移除清单中还原)`)) {
+                  if (confirm(`确定要将选中的 ${selectedIds.size} 个静态来源移出您的来源库吗？\n(可在「已移除的来源」中还原。)`)) {
                     bulkMutation.mutate({ ids: Array.from(selectedIds), is_deleted: 1 })
                   }
                 }}
-                className="text-xs min-h-11 px-2 py-1 rounded bg-red-500/15 hover:bg-red-500/20 border border-red-500/25 text-red-300 transition-all"
+                className="text-caption min-h-control px-space-100 py-space-050 rounded-small bg-accent-surface hover:bg-accent-active border border-accent-line text-accent transition-colors"
               >
                 移除选中
               </button>
@@ -249,23 +250,31 @@ export function StaticSourceManager({ isAdmin }: { isAdmin: boolean }) {
                     bulkMutation.mutate({ ids: unselected, is_deleted: 1 })
                   }
                 }}
-                className="text-xs min-h-11 px-2 py-1 rounded bg-blue-500/15 hover:bg-blue-500/20 border border-blue-500/25 text-blue-300 transition-all"
+                className="text-caption min-h-control px-space-100 py-space-050 rounded-small hover:bg-hover border border-line text-default transition-colors"
               >
                 只保留选中
               </button>
             </>
           )}
         </div>
-      </div>
+      </fieldset>
 
-      {isLoading ? (
-        <div className="flex justify-center py-12" role="status" aria-label="加载静态来源">
-          <span className="i-ph:circle-dashed-duotone text-xl animate-spin op-20" aria-hidden="true" />
-        </div>
-      ) : (
-        <div className="relative">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-px rounded-xl overflow-hidden border border-white/5">
-            {visibleSources.map(source => (
+      <div className="admin-source-grid">
+        {isError ? (
+          <div className="p-space-200 text-muted" role="status">
+            无法加载静态来源的设置。
+            <button type="button" onClick={() => refetch()} className="min-h-control px-space-100 text-accent underline">重试</button>
+          </div>
+        ) : (
+          <ul className="admin-static-items" aria-busy={isLoading}>
+            {isLoading ? (
+              Array.from({ length: STATIC_COLLAPSED_COUNT }, (_, index) => (
+                <li key={index} className="admin-static-entry" aria-hidden="true">
+                  <span className="w-control" />
+                  <SourceSkeletonRow />
+                </li>
+              ))
+            ) : visibleSources.map(source => (
               <StaticSourceRow
                 key={source.id}
                 source={source}
@@ -285,73 +294,64 @@ export function StaticSourceManager({ isAdmin }: { isAdmin: boolean }) {
                   ...traits,
                 })}
                 onDelete={() => {
-                  if (confirm(`确定要将「${source.name}」移出您的来源库吗？\n(移除后您仍可在下方已移除清单中还原)`)) {
+                  if (confirm(`确定要将「${source.name}」移出您的来源库吗？\n(可在「已移除的来源」中还原。)`)) {
                     deleteStaticMutation.mutate({ id: source.id, is_deleted: 1 })
                   }
                 }}
                 isSaving={savingId === source.id || deleteStaticMutation.isPending || bulkMutation.isPending}
               />
             ))}
-          </div>
-
-          {!expanded && hiddenCount > 0 && (
-            <div className="relative mt-0">
-              <div className="absolute -top-16 left-0 right-0 h-16 bg-gradient-to-t from-base to-transparent pointer-events-none" />
-              <button
-                type="button"
-                onClick={() => setExpanded(true)}
-                className="w-full py-3 text-center min-h-11 text-sm text-neutral-300 hover:text-white transition-opacity duration-300"
-              >
-                展开其余 {hiddenCount} 项
-              </button>
-            </div>
-          )}
-          {expanded && hiddenCount > 0 && (
+          </ul>
+        )}
+        <div className="admin-source-foot text-caption">
+          {isLoading && <span role="status">正在加载静态来源…</span>}
+          {!isLoading && !isError && hiddenCount > 0 && (
             <button
               type="button"
-              onClick={() => setExpanded(false)}
-              className="w-full py-3 text-center min-h-11 text-sm text-neutral-300 hover:text-white transition-opacity duration-300"
+              aria-expanded={expanded}
+              onClick={() => setExpanded(!expanded)}
+              className="min-h-control text-body text-muted hover:text-strong"
             >
-              收起
+              {expanded ? "收起" : `展开其余 ${hiddenCount} 项`}
             </button>
           )}
         </div>
-      )}
+      </div>
 
       {/* Deleted / Excluded Drawer Section */}
       {!isLoading && deletedStaticSources.length > 0 && (
-        <div className="mt-8 border-t border-white/5 pt-4">
+        <div className="mt-space-400 border-t border-line pt-space-200">
           <button
             type="button"
             aria-expanded={showDeletedList}
             onClick={() => setShowDeletedList(!showDeletedList)}
-            className="flex items-center gap-2 min-h-11 text-xs text-white/50 hover:text-white/80 transition-colors"
+            className="flex items-center gap-space-100 min-h-control text-caption text-muted hover:text-default transition-colors"
           >
             <span className={showDeletedList ? "i-ph:caret-down-duotone" : "i-ph:caret-right-duotone"} aria-hidden="true" />
             显示已移除的来源 ({deletedStaticSources.length})
           </button>
 
           {showDeletedList && (
-            <div className="overflow-hidden mt-3">
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2 bg-white/[0.01] border border-white/5 rounded-xl p-3 max-h-60 overflow-y-auto font-sans">
+            <div className="overflow-hidden mt-space-150">
+              <div className="grid grid-cols-1 s:grid-cols-2 m:grid-cols-3 gap-space-100 bg-surface border border-line rounded-card p-space-150 max-h-space-1000 overflow-y-auto font-sans">
                 {deletedStaticSources.map((source) => {
                   const iconUrl = getSourceIconUrl(source.id, undefined, { isStatic: true })
                   return (
-                    <div key={source.id} className="flex items-center justify-between p-2 rounded bg-white/[0.02] border border-white/5">
-                      <div className="flex items-center gap-2 min-w-0">
+                    <div key={source.id} className="flex items-center justify-between p-space-100 rounded-small bg-surface border border-line">
+                      <div className="flex items-center gap-space-100 min-w-0">
                         <img
                           src={iconUrl}
                           alt=""
                           loading="lazy"
                           decoding="async"
-                          className="w-5 h-5 rounded-full object-cover flex-shrink-0 border border-white/8"
+                          className="w-icon-md h-icon-md rounded-full object-cover flex-shrink-0 border border-line"
                         />
-                        <span className="text-xs font-medium text-white/60 truncate">{source.name}</span>
+                        <span className="text-caption font-medium text-muted truncate">{source.name}</span>
                       </div>
                       <button
                         type="button"
                         onClick={() => deleteStaticMutation.mutate({ id: source.id, is_deleted: 0 })}
-                        className="text-xs min-h-11 px-2 py-1 rounded bg-white/5 hover:bg-white/10 text-white/80 border border-white/5 hover:border-white/20 transition-all whitespace-nowrap"
+                        className="text-caption min-h-control px-space-100 py-space-050 rounded-small bg-hover hover:bg-hover text-default border border-line hover:border-line-strong transition-colors whitespace-nowrap"
                       >
                         还原
                       </button>
@@ -383,6 +383,7 @@ function StaticSourceRow({ source, onToggle, onUpdateTraits, isSaving, selected,
   const [badgeLabel, setBadgeLabel] = useState(override.badge_label ?? "")
   const [tags, setTags] = useState(() => parseTagsArray(override.tags).join(", "))
   const [isOpen, setIsOpen] = useState(false)
+  const detailId = `static-source-${source.id}`
 
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle")
   const [errorMsg, setErrorMsg] = useState("")
@@ -422,7 +423,7 @@ function StaticSourceRow({ source, onToggle, onUpdateTraits, isSaving, selected,
       setTimeout(() => setSaveStatus(prev => prev === "saved" ? "idle" : prev), 2000)
     } catch (err: any) {
       setSaveStatus("error")
-      setErrorMsg(err.message || "儲存失敗")
+      setErrorMsg(err.message || "保存失败")
     } finally {
       inFlightRef.current = false
       if (pendingPayloadRef.current) processQueue()
@@ -442,123 +443,75 @@ function StaticSourceRow({ source, onToggle, onUpdateTraits, isSaving, selected,
   }
 
   const disabled = isSaving || saveStatus === "saving"
-  const weightNum = Number(weight) || 0
-  const mainstreamNum = Number(isMainstream)
-
   const iconUrl = getSourceIconUrl(source.id, undefined, { isStatic: true })
+  const category = source.type === "hottest" ? "热榜" : source.type === "realtime" ? "快讯" : sourceCategoryLabels[source.column_id ?? ""]
+  const exception = saveStatus === "error" ? "保存失败" : !source.is_active ? "已隐藏" : undefined
 
   return (
-    <div
-      className={$(
-        "group relative flex flex-col transition-all duration-300 border-b border-white/5",
-        "bg-white/[0.02] hover:bg-white/[0.05]",
-      )}
-    >
-      <div className="grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-2 px-4 py-3 md:flex md:gap-3">
-        <label className="grid w-11 h-11 place-items-center cursor-pointer">
+    <li>
+      <div className="admin-static-entry">
+        <label className="grid size-control place-items-center cursor-pointer">
           <input
             type="checkbox"
-            aria-label={`选取${source.name}`}
+            aria-label={`选择${source.name}${source.redirect ? "旧别名" : ""}`}
             checked={selected}
             onChange={onSelect}
-            className="accent-white/50 cursor-pointer w-3.5 h-3.5"
+            className="size-icon accent-accent"
           />
         </label>
-
-        <img
-          src={iconUrl}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          className="w-7 h-7 rounded-full object-cover flex-shrink-0 border border-white/8"
+        <SourceListRow
+          name={source.name}
+          icon={iconUrl}
+          metadata={source.redirect ? "旧别名" : category ?? "静态来源"}
+          aria-label={`编辑${source.name}${source.redirect ? "旧别名" : ""}`}
+          exception={exception}
+          aria-expanded={isOpen}
+          aria-controls={isOpen ? detailId : undefined}
+          onClick={() => setIsOpen(!isOpen)}
         />
-        <div className="flex-1 min-w-0">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="text-sm font-medium op-85 truncate">{source.name}</span>
-            {!source.is_active && (
-              <span className="text-xs px-1.5 py-0.5 rounded bg-white/5 text-neutral-400">隐藏</span>
-            )}
-            {mainstreamNum === 1 && (
-              <span className="text-xs px-1.5 py-0.5 rounded bg-white/5 text-neutral-400">新闻</span>
-            )}
-            {weightNum !== 0 && (
-              <span className="text-xs px-1.5 py-0.5 rounded bg-white/5 text-neutral-400 font-mono">{weightNum}</span>
-            )}
-            <span role={saveStatus === "error" ? "alert" : "status"} className="text-xs">
-              {saveStatus === "saving" && <span className="text-[10px] op-50 animate-pulse">保存中…</span>}
-              {saveStatus === "saved" && <span className="text-green-300">已保存</span>}
-              {saveStatus === "error" && <span className="text-red-300" title={errorMsg}>{errorMsg || "保存失败"}</span>}
-            </span>
-          </div>
-        </div>
-
-        <div className="col-span-3 flex items-center justify-end gap-2 flex-shrink-0">
-          <button
-            type="button"
-            onClick={() => setIsOpen(!isOpen)}
-            className="grid h-11 w-11 place-items-center rounded-md text-neutral-300 hover:bg-white/8"
-            title="编辑属性"
-            aria-label={`编辑${source.name}属性`}
-            aria-expanded={isOpen}
-          >
-            <span className="i-ph:sliders-horizontal-duotone text-sm inline-block" aria-hidden="true" />
-          </button>
-
-          <button
-            type="button"
-            onClick={onDelete}
-            className="grid h-11 w-11 place-items-center rounded-md text-neutral-400 hover:bg-red-500/10 hover:text-red-400"
-            title="从来源库移除"
-            aria-label={`移除${source.name}`}
-          >
-            <span className="i-ph:trash-duotone text-sm inline-block" aria-hidden="true" />
-          </button>
-
-          <SourceSwitch name={source.name} active={!!source.is_active} disabled={disabled} onToggle={onToggle} />
-        </div>
       </div>
 
       {isOpen && (
-        <div className="overflow-hidden">
-          <div className="px-4 pb-3 pt-1 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] border-t border-white/5">
-            <label className="flex items-center gap-1.5 text-neutral-300">
-              <span className="text-neutral-400 shrink-0">归属</span>
+        <div id={detailId}>
+          <div className="p-space-150 flex flex-wrap items-center gap-x-space-150 gap-y-space-100 text-caption border-t border-line">
+            <label className="flex items-center gap-space-075 text-default">
+              <span className="text-muted shrink-0">新闻归属</span>
               <select
                 value={isMainstream}
                 onChange={e => setIsMainstream(e.target.value)}
                 onBlur={handleBlur}
                 disabled={disabled}
-                className="bg-transparent border-b border-white/10 text-center py-0.5 focus:border-white/30 transition-colors"
+                className="min-h-control bg-transparent border-b border-line text-center focus:border-line transition-colors"
               >
                 <option value="-1">依系统</option>
                 <option value="1">加入新闻</option>
                 <option value="0">排除新闻</option>
               </select>
             </label>
-            <label className="flex items-center gap-1.5 text-neutral-300" title="站方默认排序；访客可在首页自行拖拽">
-              <span className="text-neutral-400">权重</span>
+            <label className="flex items-center gap-space-075 text-default" title="站方默认排序；访客可在首页自行拖拽">
+              <span className="text-muted">权重</span>
               <input
                 type="number"
                 value={weight}
                 onChange={e => setWeight(e.target.value)}
                 onBlur={handleBlur}
                 disabled={disabled}
-                className="bg-transparent border-b border-white/10 w-10 text-center py-0.5 focus:border-white/30 transition-colors font-mono"
+                className="min-h-control bg-transparent border-b border-line w-control text-center focus:border-line transition-colors font-mono"
               />
             </label>
-            <label className="flex items-center gap-1.5 text-neutral-300">
-              <span className="text-neutral-400">Badge</span>
+            <label className="flex items-center gap-space-075 text-default">
+              <span className="text-muted">标识</span>
               <input
                 value={badgeLabel}
                 onChange={e => setBadgeLabel(e.target.value)}
                 onBlur={handleBlur}
                 disabled={disabled}
                 placeholder="—"
-                className="bg-transparent border-b border-white/10 w-14 text-center py-0.5 focus:border-white/30 transition-colors"
+                className="min-h-control bg-transparent border-b border-line w-space-600 text-center focus:border-line transition-colors"
               />
             </label>
-            <label className="flex flex-1 items-center gap-1.5 text-neutral-300 min-w-0">
-              <span className="text-neutral-400 shrink-0">标签</span>
+            <label className="flex flex-1 items-center gap-space-075 text-default min-w-0">
+              <span className="text-muted shrink-0">标签</span>
               <input
                 value={tags}
                 onChange={e => setTags(e.target.value)}
@@ -566,12 +519,23 @@ function StaticSourceRow({ source, onToggle, onUpdateTraits, isSaving, selected,
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleBlur() } }}
                 disabled={disabled}
                 placeholder="news, ai"
-                className="bg-transparent border-b border-white/10 flex-1 min-w-0 py-0.5 focus:border-white/30 transition-colors"
+                className="min-h-control bg-transparent border-b border-line flex-1 min-w-0 focus:border-line transition-colors"
               />
             </label>
           </div>
+          <div className="flex flex-wrap items-center gap-space-100 px-space-150 pb-space-100">
+            <span className="text-caption text-muted">在阅读页显示</span>
+            <SourceSwitch name={source.name} active={!!source.is_active} disabled={disabled} onToggle={onToggle} />
+            <span role={saveStatus === "error" ? "alert" : "status"} className="text-caption text-muted">
+              {saveStatus === "saving" ? "保存中…" : saveStatus === "saved" ? "已保存" : saveStatus === "error" ? errorMsg : ""}
+            </span>
+            <button type="button" onClick={onDelete} disabled={disabled}
+              className="ml-auto min-h-control px-space-100 rounded-control text-caption text-danger hover:bg-hover">
+              移除来源
+            </button>
+          </div>
         </div>
       )}
-    </div>
+    </li>
   )
 }

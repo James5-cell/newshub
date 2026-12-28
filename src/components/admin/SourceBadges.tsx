@@ -1,5 +1,3 @@
-import { parseTagsArray } from "./shared"
-
 export function SourceSwitch({ name, active, disabled, onToggle }: {
   name: string
   active: boolean
@@ -13,37 +11,17 @@ export function SourceSwitch({ name, active, disabled, onToggle }: {
       disabled={disabled}
       role="switch"
       aria-checked={active}
-      aria-label={`${active ? "停用" : "啟用"}${name}`}
-      className="grid h-11 w-11 shrink-0 place-items-center justify-self-end rounded-md"
+      aria-label={`${active ? "停用" : "启用"}${name}`}
+      className="grid h-control w-control shrink-0 place-items-center justify-self-end rounded-control"
     >
-      <span aria-hidden="true" className={$("relative w-8 h-[18px] rounded-full", active ? "bg-white/25" : "bg-white/10")}>
+      <span aria-hidden="true" className={$("relative w-space-400 h-icon-md rounded-full", active ? "bg-accent" : "bg-line-strong")}>
         <span
           className={$(
-            "absolute top-[2px] h-[14px] w-[14px] rounded-full transition-all",
-            active ? "left-[15px] bg-white/90" : "left-[2px] bg-neutral-400",
+            "absolute top-space-025 size-icon rounded-full transition-colors",
+            active ? "right-space-025 bg-inverse" : "left-space-025 bg-muted",
           )}
         />
       </span>
     </button>
-  )
-}
-
-export function SourceTagsBadges({ tags, name, subdomain }: { tags?: string, name: string, subdomain?: string }) {
-  const parsed = parseTagsArray(tags)
-  const nameLower = name.toLowerCase()
-  const subLower = subdomain ? subdomain.toLowerCase() : ""
-  const dedupTags = parsed.filter((t) => {
-    const tl = t.toLowerCase()
-    return tl !== nameLower && (subLower ? tl !== subLower : true)
-  })
-
-  if (dedupTags.length === 0) return null
-
-  return (
-    <div className="flex items-center gap-1 flex-wrap">
-      {dedupTags.map(t => (
-        <span key={t} className="text-xs px-1.5 py-0.5 rounded bg-white/5 text-neutral-400">{t}</span>
-      ))}
-    </div>
   )
 }

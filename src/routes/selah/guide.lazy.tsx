@@ -150,30 +150,30 @@ function SelahGuidePage() {
   const completedCount = Object.values(checklist).filter(Boolean).length
 
   return (
-    <div className="space-y-10 py-2">
+    <div className="space-y-space-500 py-space-100">
       {/* Page Title Header */}
-      <section className="space-y-3 border-b border-white/10 pb-8">
-        <h1 className="text-2xl md:text-4xl font-bold tracking-tight text-white">
+      <section className="space-y-space-150 border-b border-line pb-space-400">
+        <h1 className="text-heading s:text-display font-bold tracking-tight text-strong">
           阅读时遇到了什么问题？
         </h1>
-        <p className="text-base md:text-sm text-neutral-400 max-w-2xl leading-relaxed">
+        <p className="text-reading s:text-body text-muted max-w-prose leading-prose">
           从遇到的问题出发，找到合适的工具和使用步骤。
         </p>
-        <nav aria-label="按阅读问题查找工具" className="flex flex-wrap gap-2 pt-2">
+        <nav aria-label="按阅读问题查找工具" className="flex flex-wrap gap-space-100 pt-space-100">
           {CONTEXT_SCENARIOS.map(sc => (
-            <Link key={sc.id} to="/selah/guide" hash={sc.id} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-white/12 px-3 text-sm text-neutral-200 hover:border-red-400/50 hover:bg-white/5">
-              <span className={`${sc.icon} text-red-300`} aria-hidden="true" />
+            <Link key={sc.id} to="/selah/guide" hash={sc.id} className="inline-flex min-h-control items-center gap-space-100 rounded-control border border-line-strong px-space-150 text-body text-default hover:border-accent-line hover:bg-hover">
+              <span className={`${sc.icon} text-accent`} aria-hidden="true" />
               {sc.label}
             </Link>
           ))}
         </nav>
       </section>
 
-      <details className="rounded-xl border border-white/10 px-5 py-2">
-        <summary className="cursor-pointer py-3 text-sm font-medium text-neutral-300">
+      <details className="rounded-card border border-line px-space-250 py-space-100">
+        <summary className="cursor-pointer py-space-150 text-body font-medium text-default">
           首次体验示范流程（{completedCount} / 4）
         </summary>
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 xs:grid-cols-2 s:grid-cols-4 gap-space-150">
           {[
             { id: "step1", text: "1. 打开一篇文章", sub: "在 NewsHub 或任意网页" },
             { id: "step2", text: "2. 尝试启动 Reader", sub: "一键清理干扰浮窗" },
@@ -185,18 +185,18 @@ function SelahGuidePage() {
               <label
                 key={st.id}
                 className={$(
-                  "p-3 rounded-lg border transition-all cursor-pointer flex flex-col justify-between min-h-[72px]",
-                  "focus-within:outline-none focus-within:ring-2 focus-within:ring-red-400",
+                  "p-space-150 rounded-control border transition-colors cursor-pointer flex flex-col justify-between min-h-space-1000",
+                  "  focus-within:ring-focus",
                   checked
-                    ? "bg-white/10 border-red-500/40 text-white"
-                    : "bg-white/[0.02] border-white/10 text-neutral-300 hover:border-white/20"
+                    ? "bg-hover border-accent-line text-strong"
+                    : "bg-surface border-line text-default hover:border-line-strong"
                 )}
               >
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-xs font-semibold">{st.text}</span>
-                  <input type="checkbox" checked={checked} onChange={() => toggleChecklistStep(st.id)} className="w-4 h-4 accent-red-500 flex-shrink-0" />
+                <div className="flex items-center justify-between gap-space-050">
+                  <span className="text-caption font-semibold">{st.text}</span>
+                  <input type="checkbox" checked={checked} onChange={() => toggleChecklistStep(st.id)} className="w-icon h-icon accent-focus flex-shrink-0" />
                 </div>
-                <span className="text-[10px] text-neutral-400 mt-1">{st.sub}</span>
+                <span className="text-caption text-muted mt-space-050">{st.sub}</span>
               </label>
             )
           })}
@@ -204,66 +204,66 @@ function SelahGuidePage() {
       </details>
 
       {/* Contextual Scenarios List */}
-      <section className="space-y-6">
+      <section className="space-y-space-300">
         {CONTEXT_SCENARIOS.map((sc) => (
           <div
             key={sc.id}
             id={sc.id}
-            className="p-6 rounded-xl bg-white/[0.02] border border-white/10 hover:border-white/20 transition-all space-y-4 scroll-mt-24"
+            className="p-space-300 rounded-card bg-surface border border-line hover:border-line-strong transition-colors space-y-space-200 scroll-mt-space-1000"
           >
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-white/[0.06] pb-4">
-              <div className="flex items-start gap-3">
-                <div className="w-9 h-9 rounded-lg bg-red-500/10 border border-red-500/20 flex items-center justify-center text-red-400 flex-shrink-0 mt-0.5">
-                  <span className={`${sc.icon} text-xl`} aria-hidden="true" />
+            <div className="flex flex-col s:flex-row s:items-center justify-between gap-space-150 border-b border-line pb-space-200">
+              <div className="flex items-start gap-space-150">
+                <div className="w-brand h-brand rounded-control bg-accent-surface border border-accent-line flex items-center justify-center text-accent flex-shrink-0 mt-space-025">
+                  <span className={`${sc.icon} text-subheading`} aria-hidden="true" />
                 </div>
                 <div>
-                  <h2 className="text-base md:text-lg font-bold text-white tracking-tight mt-0.5">
+                  <h2 className="text-reading s:text-reading font-bold text-strong tracking-tight mt-space-025">
                     {sc.problem}
                   </h2>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5 flex-shrink-0">
-                <span className="text-sm text-neutral-300">
+              <div className="flex flex-wrap items-center gap-space-100 flex-shrink-0">
+                <span className="text-body text-default">
                   {sc.toolName}
                 </span>
 
                 {sc.isInternal ? (
                   <Link
                     to={sc.internalUrl}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-red-500/20 border border-red-500/30 text-xs font-medium text-red-300 hover:bg-red-500/30 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+                    className="inline-flex items-center gap-space-075 px-space-150 py-space-075 rounded-control bg-accent-surface border border-accent-line text-caption font-medium text-accent hover:bg-accent-active transition-colors cursor-pointer"
                   >
                     <span>打开 NewsHub</span>
-                    <span className="i-ph:arrow-right-bold text-[10px]" aria-hidden="true" />
+                    <span className="i-ph:arrow-right-bold text-caption" aria-hidden="true" />
                   </Link>
                 ) : (
                   <a
                     href={sc.cwsUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-red-500/20 border border-red-500/30 text-xs font-medium text-red-300 hover:bg-red-500/30 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+                    className="inline-flex items-center gap-space-075 px-space-150 py-space-075 rounded-control bg-accent-surface border border-accent-line text-caption font-medium text-accent hover:bg-accent-active transition-colors cursor-pointer"
                   >
                     <span>前往 Chrome 应用商店</span>
-                    <span className="i-ph:arrow-square-out-duotone text-xs" aria-hidden="true" />
+                    <span className="i-ph:arrow-square-out-duotone text-caption" aria-hidden="true" />
                   </a>
                 )}
               </div>
             </div>
 
             {/* Action Steps */}
-            <div className="space-y-3 pt-1">
-              <div className="text-sm text-neutral-400">使用步骤</div>
-              <ol className="space-y-2 list-decimal pl-5 text-base md:text-sm leading-relaxed text-neutral-300">
+            <div className="space-y-space-150 pt-space-050">
+              <div className="text-body text-muted">使用步骤</div>
+              <ol className="space-y-space-100 list-decimal pl-space-250 text-reading s:text-body leading-prose text-default">
                 {sc.steps.map(st => (
                   <li
                     key={st}
-                    className="pl-1 leading-relaxed"
+                    className="pl-space-050 leading-prose"
                   >
                     {st}
                   </li>
                 ))}
               </ol>
-              <div className="text-xs text-neutral-400 pt-1">
+              <div className="text-caption text-muted pt-space-050">
                 {sc.note}
               </div>
             </div>
@@ -272,21 +272,21 @@ function SelahGuidePage() {
       </section>
 
       {/* Footer Navigation CTA */}
-      <section className="p-6 rounded-xl bg-white/[0.02] border border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
+      <section className="p-space-300 rounded-card bg-surface border border-line flex flex-col xs:flex-row items-center justify-between gap-space-200 text-center xs:text-left">
         <div>
-          <h2 className="text-base font-semibold text-white">找到适合你当前阅读情境的工具了吗？</h2>
-          <p className="text-xs text-neutral-400 mt-0.5">
+          <h2 className="text-reading font-semibold text-strong">找到适合你当前阅读情境的工具了吗？</h2>
+          <p className="text-caption text-muted mt-space-025">
             可随时前往扩展清单查看完整分工说明与对应 Chrome Web Store 安装入口。
           </p>
         </div>
 
-        <div className="flex items-center gap-3 flex-shrink-0">
+        <div className="flex items-center gap-space-150 flex-shrink-0">
           <Link
             to="/selah/extensions"
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-red-500/20 border border-red-500/30 text-xs font-medium text-red-300 hover:bg-red-500/30 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400/80"
+            className="inline-flex items-center gap-space-075 px-space-200 py-space-100 rounded-control bg-accent-surface border border-accent-line text-caption font-medium text-accent hover:bg-accent-active transition-colors cursor-pointer"
           >
             <span>浏览扩展清单</span>
-            <span className="i-ph:arrow-right-bold text-[10px]" aria-hidden="true" />
+            <span className="i-ph:arrow-right-bold text-caption" aria-hidden="true" />
           </Link>
         </div>
       </section>

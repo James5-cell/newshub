@@ -1,5 +1,6 @@
 import type { FixedColumnID, SourceID } from "@shared/types"
 import type { Update } from "./types"
+import { narrowViewportQuery } from "~/styles/breakpoints"
 
 export const focusSourcesAtom = atom((get) => {
   return get(primitiveMetadataAtom).data.focus
@@ -43,8 +44,6 @@ export const goToTopAtom = atom({
   el: undefined as HTMLElement | undefined,
   fn: undefined as (() => void) | undefined,
 })
-
-const narrowViewportQuery = "(max-width: 767px)"
 
 export const narrowViewportAtom = atom(
   typeof window !== "undefined" && typeof window.matchMedia === "function"

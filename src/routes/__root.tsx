@@ -29,12 +29,12 @@ export const Route = createRootRouteWithContext<{
 
 function NotFoundComponent() {
   return (
-    <div className="flex flex-col items-center justify-center min-h-[50vh] px-4 text-center space-y-4">
-      <h1 className="text-2xl font-bold text-white">页面不存在</h1>
-      <p className="text-sm text-neutral-400">你访问的地址可能已变更或不存在。</p>
+    <div className="flex flex-col items-center justify-center min-h-empty px-space-200 text-center space-y-space-200">
+      <h1 className="text-heading font-bold text-strong">页面不存在</h1>
+      <p className="text-body text-muted">你访问的地址可能已变更或不存在。</p>
       <Link
         to="/"
-        className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-red-500/20 border border-red-500/30 text-sm text-red-300 hover:bg-red-500/30 transition-colors"
+        className="inline-flex items-center gap-space-100 px-space-200 py-space-100 rounded-control bg-accent-surface border border-accent-line text-body text-accent hover:bg-accent-active transition-colors"
       >
         返回 NewsHub 首页
       </Link>
@@ -51,42 +51,22 @@ function RootComponent() {
     <>
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[120] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-neutral-900 focus:text-white focus:border focus:border-red-400"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-space-150 focus:left-space-150 focus:z-skip focus:px-space-200 focus:py-space-100 focus:rounded-control focus:bg-overlay focus:text-strong focus:border focus:border-accent-line"
       >
         跳过导航
       </a>
-      <GlobalOverlayScrollbar
-        className={$([
-          "reader-scroll h-full overflow-x-auto",
-          "px-0 sm:px-4 md:px-10 lg:px-24",
-        ])}
-      >
+      <GlobalOverlayScrollbar className="reader-scroll h-full">
         <div className="reader-layout">
-          <header
-            className={$([
-              "grid items-center py-4 px-5",
-              "lg:(py-6)",
-              "sticky top-0 z-10 backdrop-blur-md",
-            ])}
-            style={{
-              gridTemplateColumns: "1fr auto 1fr",
-            }}
-          >
-            <Header />
+          <header className="reader-header">
+            <div className="reader-frame">
+              <Header />
+            </div>
           </header>
-          <main
-            id="main-content"
-            className={$([
-              "mt-2",
-              "min-h-[calc(100vh-180px)]",
-              "md:(min-h-[calc(100vh-175px)])",
-              "lg:(min-h-[calc(100vh-194px)])",
-            ])}
-          >
+          <main id="main-content" className="reader-main reader-frame">
             <Outlet />
           </main>
         </div>
-        <footer className="py-6 flex flex-col items-center justify-center text-sm text-neutral-500 font-mono">
+        <footer className="reader-frame py-space-300 flex flex-col items-center justify-center text-body text-subtle">
           <Footer />
         </footer>
       </GlobalOverlayScrollbar>

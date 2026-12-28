@@ -41,12 +41,12 @@ export const CardWrapper = forwardRef<HTMLElement, ItemsProps>(({ id, order, isD
     <div
       ref={ref}
       className={$(
-        "flex flex-col h-500px rounded-xl cursor-default",
+        "source-card flex flex-col h-feed-card rounded-card cursor-default",
         "transition-colors duration-200",
         deferRender && "deferred-source-card",
         isDragging && "op-50",
-        "bg-white/[0.025] border border-white/[0.06]",
-        "hover:border-white/[0.12]",
+        "bg-surface border border-line",
+        "hover:border-line-strong",
       )}
       style={{
         transformOrigin: "50% 50%",
@@ -162,12 +162,12 @@ function NewsCard({ id, setHandleRef, order, readerColumn, readerState, waitForB
   return (
     <>
       {/* Card header */}
-      <div className="source-card-header flex justify-between items-center px-3 py-2.5 border-b border-white/[0.06]">
-        <div className="flex gap-2 items-center min-w-0">
+      <div className="source-card-header flex justify-between items-center gap-space-050 px-space-150 py-space-100 border-b border-line">
+        <div className="flex gap-space-100 items-center min-w-0">
           {home
             ? (
                 <a
-                  className="w-7 h-7 rounded-full flex-shrink-0 border border-white/10 overflow-hidden bg-white/[0.04] block"
+                  className="w-source h-source rounded-full flex-shrink-0 border border-line overflow-hidden bg-surface block"
                   target="_blank"
                   href={home}
                   title={desc}
@@ -188,7 +188,7 @@ function NewsCard({ id, setHandleRef, order, readerColumn, readerState, waitForB
               )
             : (
                 <div
-                  className="w-7 h-7 rounded-full flex-shrink-0 border border-white/10 overflow-hidden bg-white/[0.04]"
+                  className="w-source h-source rounded-full flex-shrink-0 border border-line overflow-hidden bg-surface"
                   title={desc}
                   aria-hidden="true"
                 >
@@ -205,20 +205,20 @@ function NewsCard({ id, setHandleRef, order, readerColumn, readerState, waitForB
                 </div>
               )}
           <div className="flex flex-col min-w-0">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <h2 className="text-sm font-semibold text-white/90 truncate" title={desc}>
+            <div className="flex items-center gap-space-075 min-w-0">
+              <h2 className="text-body font-semibold text-strong truncate shrink-0 max-w-full" title={desc}>
                 {name}
               </h2>
               {title && title.trim().toLowerCase() !== name.trim().toLowerCase() && (
-                <span className="text-xs text-neutral-400 truncate">{title}</span>
+                <span className="source-card-subtitle text-caption text-muted truncate">{title}</span>
               )}
             </div>
-            <span className="text-xs text-neutral-400 flex items-center gap-1">
+            <span className="text-caption text-muted flex items-center gap-space-050">
               <UpdatedTime isError={isError || uncachedFailure} isFetching={isFetching} isStale={data?.status === "stale"} updatedTime={data?.updatedTime} />
             </span>
           </div>
         </div>
-        <div className="flex gap-1 items-center text-sm flex-shrink-0">
+        <div className="flex gap-space-050 items-center text-body flex-shrink-0">
           <button
             type="button"
             title={refreshTooltip}
@@ -226,7 +226,7 @@ function NewsCard({ id, setHandleRef, order, readerColumn, readerState, waitForB
             aria-label={`刷新${name}`}
             aria-busy={isRefreshing || isFetching}
             className={$(
-              "btn min-w-11 min-h-11 flex items-center justify-center rounded transition-all duration-200",
+              "min-w-control min-h-control flex items-center justify-center rounded-small transition-colors duration-200",
               (isFetching || isRefreshing) ? "op-50" : "op-50 hover:op-90",
               limitReached && "op-35 cursor-not-allowed hover:op-35",
             )}
@@ -242,10 +242,10 @@ function NewsCard({ id, setHandleRef, order, readerColumn, readerState, waitForB
             aria-label={isFocused ? `取消关注${name}` : `关注${name}`}
             aria-pressed={isFocused}
             title={isFocused ? "取消关注" : "关注"}
-            className="w-11 h-11 flex items-center justify-center rounded hover:bg-white/5 transition-colors"
+            className="w-control h-control flex items-center justify-center rounded-small hover:bg-hover transition-colors"
             onClick={toggleFocus}
           >
-            <span aria-hidden="true" className={$(isFocused ? "i-ph:star-fill text-amber-400" : "i-ph:star-duotone text-neutral-400")} />
+            <span aria-hidden="true" className={$(isFocused ? "i-ph:star-fill text-warning" : "i-ph:star-duotone text-muted")} />
           </button>
           {setHandleRef && order && (
             <div className="relative" onBlur={event => {
@@ -267,15 +267,15 @@ function NewsCard({ id, setHandleRef, order, readerColumn, readerState, waitForB
                 aria-expanded={ordering}
                 title="调整顺序，也可拖动"
                 onClick={() => setOrdering(open => !open)}
-                className="grid w-11 h-11 place-items-center rounded text-neutral-400 hover:bg-white/5 cursor-grab"
+                className="grid w-control h-control place-items-center rounded-small text-muted hover:bg-hover cursor-grab"
               >
                 <span className="i-ph:dots-six-vertical-duotone" aria-hidden="true" />
               </button>
               {ordering && (
-                <div className="absolute right-0 z-2 min-w-28 rounded-lg bg-neutral-800 border border-white/15 p-1">
+                <div className="absolute right-space-0 z-in-card min-w-admin-field rounded-control bg-overlay border border-line-strong p-space-050">
                   {([-1, 1] as const).map(step => (
                     <button key={step} type="button" disabled={step === -1 ? order.first : order.last}
-                      className="block w-full min-h-11 rounded px-3 text-left hover:bg-white/5 disabled:opacity-35"
+                      className="block w-full min-h-control rounded-small px-space-150 text-left hover:bg-hover disabled:opacity-35"
                       onClick={() => { setOrdering(false); order.move(step) }}
                     >
                       {step === -1 ? "往前移" : "往后移"}
@@ -297,7 +297,7 @@ function NewsCard({ id, setHandleRef, order, readerColumn, readerState, waitForB
               : <NewsListTimeLine items={data.items} />
           )}
           {!waitForBatch && !isFetching && !data?.items?.length && (
-            <p className="px-4 py-8 text-sm text-neutral-400" role="status">
+            <p className="px-space-200 py-space-400 text-body text-muted" role="status">
               {(isError || uncachedFailure) ? "暂时无法加载内容，可点击上方刷新按钮重试。" : "暂无内容，请稍后再来。"}
             </p>
           )}
@@ -316,7 +316,7 @@ function NewsFeed({ column, id, ready, children }: PropsWithChildren<{ column?: 
     if (key && ready && feed.current) feed.current.scrollTop = feedOffsets.get(key) ?? 0
   }, [key, ready])
 
-  if (!key) return <OverlayScrollbar className="flex-1 overflow-y-auto" options={{ overflow: { x: "hidden" } }} defer>{children}</OverlayScrollbar>
+  if (!key) return <OverlayScrollbar className="reader-feed min-h-0 flex-1 overflow-y-auto" options={{ overflow: { x: "hidden" } }} defer>{children}</OverlayScrollbar>
   return (
     <div ref={feed} className="reader-feed min-h-0 flex-1 overflow-y-auto" onScroll={e => {
       if (ready) feedOffsets.set(key, e.currentTarget.scrollTop)
@@ -327,7 +327,7 @@ function NewsFeed({ column, id, ready, children }: PropsWithChildren<{ column?: 
 function UpdatedTime({ updatedTime, isError, isFetching, isStale }: { updatedTime?: number | string, isError: boolean, isFetching: boolean, isStale: boolean }) {
   const relativeTime = useRelativeTime(updatedTime ?? "")
   if (relativeTime) return <span title={isStale || isError ? "暂未获取到新内容，显示上次成功更新的数据" : "上次成功抓取时间"}>{`${relativeTime}检查${isStale || isError ? " · 暂用旧数据" : ""}`}</span>
-  if (isError || (isStale && !isFetching)) return <span className="text-red-300">获取失败</span>
+  if (isError || (isStale && !isFetching)) return <span className="text-danger">获取失败</span>
   return "加载中..."
 }
 
@@ -345,8 +345,8 @@ function DiffNumber({ diff }: { diff: number }) {
   return (
     <span
       className={$(
-        "absolute left-0 -top-2 text-[10px] opacity-60 transition-opacity duration-300",
-        diff < 0 ? "text-green-400/70" : "text-red-400/70",
+        "absolute left-space-0 -top-space-100 text-caption opacity-60 transition-opacity duration-300",
+        diff < 0 ? "text-success" : "text-accent",
       )}
     >
       {diff > 0 ? `+${diff}` : diff}
@@ -369,7 +369,7 @@ function ExtraInfo({ item }: { item: NewsItem }) {
         style={{
           transform: `scale(${scale ?? 1})`,
         }}
-        className="h-4 inline mt--1"
+        className="h-icon inline leading-brand"
         referrerPolicy="no-referrer"
         onError={e => e.currentTarget.style.display = "none"}
       />
@@ -396,22 +396,22 @@ function NewsListHot({ items }: { items: NewsItem[] }) {
           rel="noopener noreferrer"
           title={item.extra?.hover}
           className={$(
-            "flex gap-2 items-stretch relative cursor-pointer [&_*]:cursor-pointer",
-            "py-1.5 px-2 transition-colors duration-150",
-            "hover:bg-white/[0.04]",
-            "border-b border-white/[0.04]",
-            "visited:(text-neutral-500)",
+            "flex gap-space-100 items-stretch relative cursor-pointer [&_*]:cursor-pointer",
+            "transition-colors duration-150",
+            "hover:bg-hover",
+            "border-b border-line",
+            "visited:(text-subtle)",
           )}
         >
-          <span className="bg-white/[0.06] min-w-5 h-5 flex justify-center items-center rounded text-xs text-neutral-400 font-mono self-start mt-0.5">
+          <span className="bg-surface min-w-icon-md h-icon-md flex justify-center items-center rounded-small text-caption text-muted font-mono self-start mt-space-025">
             {i + 1}
           </span>
           {!!item.extra?.diff && <DiffNumber diff={item.extra.diff} />}
           <span className="flex-1 min-w-0">
-            <span className="news-headline text-sm text-white/85 leading-snug">
+            <span className="news-headline">
               {item.title}
             </span>
-            <span className="text-xs text-neutral-400 ml-1.5 align-middle whitespace-nowrap">
+            <span className="text-caption text-muted ml-space-075 align-middle whitespace-nowrap">
               <ExtraInfo item={item} />
             </span>
           </span>
@@ -429,21 +429,21 @@ function NewsListTimeLine({ items }: { items: NewsItem[] }) {
       {items?.map(item => (
         <li
           key={item.id}
-          className="border-b border-white/[0.04] last:border-b-0"
+          className="border-b border-line last:border-b-0"
         >
           <a
-            className="block px-2 py-1.5 cursor-pointer hover:bg-white/[0.04] visited:text-neutral-500"
+            className="block cursor-pointer hover:bg-hover visited:text-subtle"
             href={sanitizeHttpUrl(isNarrow ? item.mobileUrl || item.url : item.url) || undefined}
             title={item.extra?.hover}
             target="_blank"
             rel="noopener noreferrer"
           >
-            <span className="news-meta flex items-center gap-1.5 mb-0.5 text-xs text-neutral-400">
-              <span className="w-1 h-1 rounded-full bg-gray-600 shrink-0" />
+            <span className="news-meta flex items-center gap-space-075 mb-space-025 text-caption text-muted">
+              <span className="w-marker h-marker rounded-full bg-accent shrink-0" />
               {(item.pubDate || item.extra?.date) && <NewsUpdatedTime date={(item.pubDate || item.extra?.date)!} />}
               <ExtraInfo item={item} />
             </span>
-            <span className="news-headline text-sm text-white/85 leading-snug">{item.title}</span>
+            <span className="news-headline">{item.title}</span>
           </a>
         </li>
       ))}

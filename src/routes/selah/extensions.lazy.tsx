@@ -132,69 +132,69 @@ function SelahExtensionsPage() {
     canonicalPath: "/selah/extensions",
   })
   return (
-    <div className="space-y-12 py-2">
+    <div className="space-y-space-600 py-space-100">
       {/* Page Header */}
-      <section className="space-y-3 border-b border-white/10 pb-8">
-        <h1 className="text-2xl md:text-4xl font-bold tracking-tight text-white">
+      <section className="space-y-space-150 border-b border-line pb-space-400">
+        <h1 className="text-heading s:text-display font-bold tracking-tight text-strong">
           找到适合你的阅读工具
         </h1>
-        <p className="text-base md:text-sm text-neutral-400 max-w-2xl leading-relaxed">
+        <p className="text-reading s:text-body text-muted max-w-prose leading-prose">
           这七款 Chrome 扩展可以单独使用，也可以按你的阅读习惯组合。
         </p>
       </section>
 
       {/* Grouped Extensions List */}
-      <div className="space-y-12">
+      <div className="space-y-space-600">
         {EXTENSION_GROUPS.map((group) => {
           const anchorId = group.id === "reading-utilities" ? "utilities" : "in-reading"
           return (
             <section
               key={group.id}
               id={anchorId}
-              className="space-y-6 scroll-mt-24"
+              className="space-y-space-300 scroll-mt-space-1000"
               aria-labelledby={`group-title-${group.id}`}
             >
             {/* Group Header */}
-            <div className="space-y-1.5 border-b border-white/10 pb-4">
-              <h2 id={`group-title-${group.id}`} className="text-xl font-bold text-white tracking-tight">
+            <div className="space-y-space-075 border-b border-line pb-space-200">
+              <h2 id={`group-title-${group.id}`} className="text-subheading font-bold text-strong tracking-tight">
                 {group.title}
               </h2>
-              <p className="text-base md:text-sm text-neutral-400 leading-relaxed max-w-2xl">
+              <p className="text-reading s:text-body text-muted leading-prose max-w-prose">
                 {group.description}
               </p>
             </div>
 
             {/* Extension Cards in Group */}
-            <div className="space-y-6">
+            <div className="space-y-space-300">
               {group.items.map((ext) => (
                 <article
                   key={ext.id}
                   aria-labelledby={`ext-title-${ext.id}`}
-                  className="p-6 rounded-xl bg-white/[0.02] border border-white/10 hover:border-white/20 transition-all space-y-5"
+                  className="p-space-300 rounded-card bg-surface border border-line hover:border-line-strong transition-colors space-y-space-250"
                 >
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/[0.06] pb-4">
-                    <div className="flex items-start gap-4">
+                  <div className="flex flex-col s:flex-row s:items-center justify-between gap-space-200 border-b border-line pb-space-200">
+                    <div className="flex items-start gap-space-200">
                       <div>
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span className={`${ext.icon} text-xl text-red-400`} aria-hidden="true" />
-                          <h3 id={`ext-title-${ext.id}`} className="text-lg font-bold text-white tracking-tight">
+                        <div className="flex flex-wrap items-center gap-x-space-100 gap-y-space-050">
+                          <span className={`${ext.icon} text-subheading text-accent`} aria-hidden="true" />
+                          <h3 id={`ext-title-${ext.id}`} className="text-reading font-bold text-strong tracking-tight">
                             {ext.name}
                           </h3>
-                          <span className="text-sm text-neutral-400">
+                          <span className="text-body text-muted">
                             {ext.actionTitle}
                           </span>
                         </div>
-                        <p className="text-xs text-neutral-300 font-medium mt-1">
+                        <p className="text-caption text-default font-medium mt-space-050">
                           {ext.tagline}
                         </p>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-3 flex-shrink-0">
+                    <div className="flex items-center gap-space-150 flex-shrink-0">
                       <Link
                         to="/selah/guide"
                         hash={ext.id}
-                        className="text-xs text-neutral-400 hover:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400/80 rounded px-1 py-0.5"
+                        className="text-caption text-muted hover:text-strong transition-colors cursor-pointer rounded-small px-space-050 py-space-025"
                       >
                         场景指南
                       </Link>
@@ -203,25 +203,25 @@ function SelahExtensionsPage() {
                         target="_blank"
                         rel="noopener noreferrer"
                         aria-label={`获取扩展 ${ext.name}`}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-red-500/20 border border-red-500/30 text-xs font-medium text-red-300 hover:bg-red-500/30 hover:border-red-500/40 transition-colors cursor-pointer shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400/80 min-h-[38px]"
+                        className="inline-flex items-center gap-space-075 px-space-200 py-space-100 rounded-control bg-accent-surface border border-accent-line text-caption font-medium text-accent hover:bg-accent-active hover:border-accent-line transition-colors cursor-pointer shadow-raised min-h-control"
                       >
                         <span>前往 Chrome 应用商店</span>
-                        <span className="i-ph:arrow-square-out-duotone text-sm" aria-hidden="true" />
+                        <span className="i-ph:arrow-square-out-duotone text-body" aria-hidden="true" />
                       </a>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
-                    <div className="md:col-span-2 text-base md:text-sm text-neutral-400 leading-relaxed">
+                  <div className="grid grid-cols-1 s:grid-cols-3 gap-space-200 pt-space-050">
+                    <div className="s:col-span-2 text-reading s:text-body text-muted leading-prose">
                       {ext.description}
                     </div>
-                    <div className="flex flex-wrap md:flex-col gap-2 justify-start md:justify-center">
+                    <div className="flex flex-wrap s:flex-col gap-space-100 justify-start s:justify-center">
                       {ext.highlights.map((item) => (
                         <span
                           key={item}
-                          className="inline-flex items-center gap-1.5 text-[11px] text-neutral-300 bg-white/[0.03] px-2.5 py-1 rounded border border-white/[0.06]"
+                          className="inline-flex items-center gap-space-075 text-caption text-default bg-surface px-space-100 py-space-050 rounded-small border border-line"
                         >
-                          <span className="i-ph:check-bold text-red-400 text-[10px]" aria-hidden="true" />
+                          <span className="i-ph:check-bold text-accent text-caption" aria-hidden="true" />
                           {item}
                         </span>
                       ))}

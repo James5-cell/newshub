@@ -27,7 +27,7 @@ export function SearchEntry() {
     const keydown = (event: KeyboardEvent) => {
       if (event.key === "k" && (event.metaKey || event.ctrlKey)) {
         event.preventDefault()
-        toggle()
+        if (!document.querySelector('[role="dialog"][aria-modal="true"]')) toggle()
       }
     }
     document.addEventListener("keydown", keydown)
@@ -38,11 +38,11 @@ export function SearchEntry() {
 
   return (
     <CatchBoundary getResetKey={() => "search"} errorComponent={() => opened ? (
-      <div className="fixed inset-x-4 top-20 z-99 mx-auto max-w-sm rounded-lg border border-white/15 bg-neutral-800 p-4 text-sm text-neutral-200">
+      <div className="fixed inset-x-space-200 top-space-1000 z-toast mx-auto max-w-toast rounded-control border border-line-strong bg-overlay p-space-200 text-body text-default">
         <p role="alert">搜索组件暂时无法加载。</p>
-        <div className="mt-1 flex flex-wrap gap-x-4">
-          <button type="button" className="min-h-11 text-red-300 underline" onClick={() => window.location.reload()}>重新载入页面</button>
-          <button type="button" className="min-h-11" onClick={() => {
+        <div className="mt-space-050 flex flex-wrap gap-x-space-200">
+          <button type="button" className="min-h-control text-accent underline" onClick={() => window.location.reload()}>重新载入页面</button>
+          <button type="button" className="min-h-control" onClick={() => {
             toggle(false)
             document.getElementById("open-news-search")?.focus()
           }}>关闭</button>

@@ -15,12 +15,12 @@ export function NavBar() {
   const handleGlobalRefresh = () => runRefresh(...columnSources)
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex min-w-0 flex-wrap justify-center items-center gap-space-050">
       {/* Primary Column Navigation Pills */}
       <nav
         className={$([
-          "flex p-1 rounded-xl text-sm gap-1",
-          "bg-white/[0.03] border border-white/[0.08]",
+          "flex flex-wrap justify-center rounded-card text-body gap-space-0 xs:gap-space-050",
+          "bg-surface border border-line",
         ])}
         aria-label="分类导航"
       >
@@ -31,10 +31,10 @@ export function NavBar() {
             params={{ column: columnId }}
             aria-current={currentId === columnId ? "page" : undefined}
             className={$(
-              "px-2 sm:px-3.5 py-1.5 rounded-lg cursor-pointer transition-all duration-200 text-sm font-medium whitespace-nowrap flex-shrink-0",
+              "px-space-100 xs:px-space-100 py-space-075 rounded-control cursor-pointer transition-colors duration-200 text-body font-medium whitespace-nowrap flex-shrink-0",
               currentId === columnId
-                ? "bg-white/12 text-white"
-                : "text-white/65 hover:text-white hover:bg-white/[0.04]",
+                ? "bg-selected text-strong"
+                : "text-muted hover:text-strong hover:bg-hover",
             )}
           >
             {metadata[columnId].name}
@@ -45,8 +45,8 @@ export function NavBar() {
           params={{ column: "focus" }}
           aria-current={currentId === "focus" ? "page" : undefined}
           className={$(
-            "md:hidden px-2 sm:px-3 py-1.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap flex-shrink-0",
-            currentId === "focus" ? "bg-white/12 text-white" : "text-white/65 hover:text-white hover:bg-white/[0.04]",
+            "s:hidden px-space-100 xs:px-space-100 py-space-075 rounded-control text-body font-medium transition-colors whitespace-nowrap flex-shrink-0",
+            currentId === "focus" ? "bg-selected text-strong" : "text-muted hover:text-strong hover:bg-hover",
           )}
         >
           关注
@@ -62,20 +62,20 @@ export function NavBar() {
         aria-label="刷新当前板块"
         aria-busy={isRefreshing}
         className={$(
-          "h-11 min-w-11 px-3 rounded-xl transition-colors duration-200 flex shrink-0 items-center justify-center gap-1.5 text-xs font-medium border",
+          "h-control min-w-control px-space-100 rounded-card transition-colors duration-200 flex shrink-0 items-center justify-center gap-space-075 text-caption font-medium border",
           (emptyFocus || limitReached)
-            ? "bg-white/[0.02] border-white/[0.04] text-white/20 cursor-not-allowed"
-            : "bg-white/[0.04] border-white/[0.08] text-white/60 hover:text-white hover:bg-white/[0.08] hover:border-white/15 active:scale-95 cursor-pointer shadow-sm",
+            ? "bg-surface border-line text-disabled cursor-not-allowed"
+            : "bg-surface border-line text-muted hover:text-strong hover:bg-hover hover:border-line-strong active:scale-95 cursor-pointer shadow-raised",
         )}
       >
         <span
           aria-hidden="true"
           className={$(
-            "i-ph:arrow-counter-clockwise-duotone text-lg md:text-base",
-            isRefreshing && "animate-spin text-red-400",
+            "i-ph:arrow-counter-clockwise-duotone text-reading s:text-reading",
+            isRefreshing && "animate-spin text-accent",
           )}
         />
-        <span className="hidden sm:inline">刷新</span>
+        <span className="hidden xs:inline">刷新</span>
       </button>
     </div>
   )

@@ -14,6 +14,8 @@
     "build": "pnpm run presource && vite build",
     "build:assets": "node ./scripts/build-assets.mjs",
     "lint": "eslint",
+    "design:check": "tsx scripts/design-check.mjs",
+    "design:preview": "node scripts/design-preview.mjs",
     "presource": "tsx ./scripts/favicon.ts && tsx ./scripts/source.ts",
     "start": "node --env-file .env.server dist/output/server/index.mjs",
     "preview": "cross-env CF_PAGES=1 pnpm run build && wrangler pages dev dist/output/public",

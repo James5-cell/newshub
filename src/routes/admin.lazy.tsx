@@ -1,21 +1,26 @@
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
+import * as Dialog from "@radix-ui/react-dialog"
 import { Link, createLazyFileRoute } from "@tanstack/react-router"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { CustomSourceInfo } from "~/hooks/useCustomSources"
 import { usePageMeta } from "~/hooks/useClientUtils"
-import { type AdminSource, getAuthHeaders } from "~/components/admin/shared"
+import { type AdminSource, type AdminSourceStatus, getAuthHeaders, getSourceStatusLabel } from "~/components/admin/shared"
 import { AddSourceForm } from "~/components/admin/AddSourceForm"
 import { SourceRow } from "~/components/admin/CustomSourceRow"
 import { StaticSourceManager } from "~/components/admin/StaticSourceManager"
 import { CategoryPreview } from "~/components/admin/CategoryPreview"
+import { SourceSkeletonRow } from "~/components/admin/SourceList"
+import "~/components/admin/admin.css"
 
 export const Route = createLazyFileRoute("/admin")({
   component: AdminPage,
 })
 
+const SOURCES_PER_PAGE = 4
+
 function AdminStatusView({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
+    <div className="flex flex-col items-center justify-center min-h-empty gap-space-200">
       <h1 className="sr-only">来源管理</h1>
       {children}
     </div>
@@ -56,8 +61,18 @@ function AdminPage() {
     retry: false,
   })
 
-  const invalidateCategoryQueries = () => {
+  const { data: statuses } = useQuery({
+    queryKey: ["admin-source-status"],
+    queryFn: () => myFetch<{ data: AdminSourceStatus[] }>("/status", { headers: getAuthHeaders() }),
+    enabled: !!adminCheck?.isAdmin,
+    staleTime: 30_000,
+    retry: false,
+  })
+  const statusById = new Map(statuses?.data?.map(status => [status.id, status]))
+
+  const invalidateSourceQueries = () => {
     queryClient.invalidateQueries({ queryKey: ["source-categories"] })
+    queryClient.invalidateQueries({ queryKey: ["admin-source-status"] })
   }
 
   const createMutation = useMutation({
@@ -69,21 +84,15 @@ function AdminPage() {
       })
     },
     onSuccess: () => {
-      toaster("新增动态来源成功", { type: "success" })
+      toaster("已新增来源", { type: "success" })
       refetch()
       queryClient.invalidateQueries({ queryKey: ["custom-sources"] })
-      invalidateCategoryQueries()
-    },
-    onError: (err: any) => {
-      toaster(err.message || "新增动态来源失败", { type: "error" })
+      invalidateSourceQueries()
     },
   })
 
-  const [updatingDynamicIds, setUpdatingDynamicIds] = useState<Set<string>>(() => new Set())
-
   const updateMutation = useMutation({
     mutationFn: async (body: Record<string, any>) => {
-      setUpdatingDynamicIds(prev => new Set(prev).add(body.id))
       return await myFetch("/admin/sources", {
         method: "PUT",
         headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
@@ -91,7 +100,7 @@ function AdminPage() {
       })
     },
     onSuccess: (_, variables) => {
-      toaster("更新动态来源成功", { type: "success" })
+      toaster("已保存来源", { type: "success" })
       if (variables.is_active === 0) {
         queryClient.setQueryData(["custom-sources"], (old: CustomSourceInfo[] | undefined) =>
           old ? old.filter(s => s.id !== variables.id) : [],
@@ -103,18 +112,7 @@ function AdminPage() {
         old ? old.map(s => s.id === variables.id ? { ...s, ...variables } : s) : old,
       )
       queryClient.invalidateQueries({ queryKey: ["admin-sources"] })
-      invalidateCategoryQueries()
-    },
-    onError: (err: any) => {
-      toaster(err.message || "更新动态来源失败", { type: "error" })
-    },
-    onSettled: (_, __, variables) => {
-      setUpdatingDynamicIds((prev) => {
-        if (!prev.has(variables.id)) return prev
-        const next = new Set(prev)
-        next.delete(variables.id)
-        return next
-      })
+      invalidateSourceQueries()
     },
   })
 
@@ -126,7 +124,7 @@ function AdminPage() {
       })
     },
     onSuccess: (_, deletedId) => {
-      toaster("删除动态来源成功", { type: "success" })
+      toaster("已删除来源", { type: "success" })
       queryClient.setQueryData(["custom-sources"], (old: CustomSourceInfo[] | undefined) =>
         old ? old.filter(s => s.id !== deletedId) : [],
       )
@@ -134,183 +132,221 @@ function AdminPage() {
         old ? old.filter(s => s.id !== deletedId) : [],
       )
       refetch()
-      invalidateCategoryQueries()
-    },
-    onError: (err: any) => {
-      toaster(err.message || "删除动态来源失败", { type: "error" })
+      invalidateSourceQueries()
     },
   })
 
-  const [editingSource, setEditingSource] = useState<AdminSource | null>(null)
-  const [showForm, setShowForm] = useState(false)
+  const [page, setPage] = useState(0)
+  const lastPage = Math.max(0, Math.ceil(allSources.length / SOURCES_PER_PAGE) - 1)
+  const currentPage = Math.min(page, lastPage)
+  const start = currentPage * SOURCES_PER_PAGE
+  const visibleSources = allSources.slice(start, start + SOURCES_PER_PAGE)
 
-  const formRef = useRef<HTMLDivElement>(null)
+  const [editor, setEditor] = useState<{ source: AdminSource | null } | null>(null)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const dialogRef = useRef<HTMLDivElement>(null)
   const formTriggerRef = useRef<HTMLButtonElement>(null)
   const addSourceRef = useRef<HTMLButtonElement>(null)
-  const formSaving = showForm && (createMutation.isPending || updateMutation.isPending)
+  const formSaving = createMutation.isPending || updateMutation.isPending || deleteMutation.isPending
 
   const openForm = (source: AdminSource | null, trigger: HTMLButtonElement) => {
-    if (showForm && source?.id === editingSource?.id) {
-      formRef.current?.querySelector<HTMLInputElement>("input")?.focus()
-      return
-    }
-    if (showForm && formRef.current?.querySelector("form[data-dirty=true]")) {
-      if (!window.confirm("当前有尚未保存的更改。要舍弃草稿并切换来源吗？")) return
-    }
     createMutation.reset()
     updateMutation.reset()
+    deleteMutation.reset()
+    setConfirmDiscard(false)
     formTriggerRef.current = trigger
-    setEditingSource(source)
-    setShowForm(true)
+    setEditor({ source })
   }
 
   const closeForm = () => {
-    setEditingSource(null)
-    setShowForm(false)
+    setConfirmDiscard(false)
+    setEditor(null)
   }
 
-  useEffect(() => {
-    if (showForm) {
-      formRef.current?.querySelector<HTMLInputElement>("input")?.focus()
-    } else if (formTriggerRef.current) {
-      const trigger = formTriggerRef.current.isConnected ? formTriggerRef.current : addSourceRef.current
-      formTriggerRef.current = null
-      trigger?.focus()
+  const requestClose = () => {
+    if (formSaving) return
+    if (dialogRef.current?.querySelector("form[data-dirty=true]")) {
+      setConfirmDiscard(true)
+      return
     }
-  }, [showForm, editingSource?.id])
-
-  if (checkingLogin || checkingAdmin) {
-    return (
-      <div className="flex items-center justify-center min-h-[60vh] gap-3" role="status">
-        <h1 className="sr-only">来源管理</h1>
-        <span className="i-ph:circle-dashed-duotone text-xl animate-spin op-20" aria-hidden="true" />
-        <span className="text-sm text-neutral-400">{checkingLogin ? "正在确认登录状态…" : "正在确认管理员权限…"}</span>
-      </div>
-    )
+    closeForm()
   }
 
-  if (loginCheckFailed || adminCheckError) {
+  const checkingAccess = checkingLogin || checkingAdmin
+  const sourcesPending = checkingAccess || isLoading
+
+  if (!checkingAccess && (loginCheckFailed || adminCheckError)) {
     return (
       <AdminStatusView>
-        <p className="text-sm text-neutral-300" role="status">
+        <p className="text-body text-default" role="status">
           {loginCheckFailed ? "无法确认登录状态，请稍后重试。" : "无法确认管理员权限，请稍后重试。"}
         </p>
-        <button type="button" onClick={() => loginCheckFailed ? retryLoginCheck() : retryAdminCheck()} className="text-sm text-red-300 hover:text-red-200 underline underline-offset-4">重试</button>
-        <Link to="/" className="text-sm text-neutral-400 hover:text-white">返回首页</Link>
+        <button type="button" onClick={() => loginCheckFailed ? retryLoginCheck() : retryAdminCheck()} className="text-body text-accent hover:text-accent-hover underline">重试</button>
+        <Link to="/" className="text-body text-muted hover:text-strong">返回首页</Link>
       </AdminStatusView>
     )
   }
 
-  if (!enableLogin || !loggedIn) {
+  if (!checkingAccess && (!enableLogin || !loggedIn)) {
     return (
       <AdminStatusView>
-        <span className="i-ph:lock-duotone text-3xl op-20" aria-hidden="true" />
-        <p className="text-sm text-neutral-300">{enableLogin ? "请先登录 GitHub 账号" : "当前未开放登录，无法进入来源管理。"}</p>
-        {enableLogin && <button type="button" onClick={login} className="text-sm text-red-300 hover:text-red-200 underline underline-offset-4">登录 GitHub</button>}
-        <Link to="/" className="text-xs text-neutral-300 hover:text-white transition-colors">返回首页</Link>
+        <span className="i-ph:lock-duotone text-title op-20" aria-hidden="true" />
+        <p className="text-body text-default">{enableLogin ? "请先登录 GitHub 账号" : "当前未开放登录，无法进入来源管理。"}</p>
+        {enableLogin && <button type="button" onClick={login} className="text-body text-accent hover:text-accent-hover underline">登录 GitHub</button>}
+        <Link to="/" className="text-caption text-default hover:text-strong transition-colors">返回首页</Link>
       </AdminStatusView>
     )
   }
 
-  if (!adminCheck?.isAdmin) {
+  if (!checkingAccess && !adminCheck?.isAdmin) {
     return (
       <AdminStatusView>
-        <span className="i-ph:shield-warning-duotone text-3xl op-20" aria-hidden="true" />
-        <p className="text-sm text-neutral-300 tracking-wide">你没有管理员权限</p>
-        <Link to="/" className="text-xs text-neutral-300 hover:text-white transition-colors">返回首页</Link>
+        <span className="i-ph:shield-warning-duotone text-title op-20" aria-hidden="true" />
+        <p className="text-body text-default tracking-label">你没有管理员权限</p>
+        <Link to="/" className="text-caption text-default hover:text-strong transition-colors">返回首页</Link>
       </AdminStatusView>
     )
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-6 pb-24 pt-8">
-      <div className="flex flex-wrap items-center justify-between gap-4 mb-12">
-        <div>
-          <h1 className="text-xl font-medium tracking-tight op-90">来源管理</h1>
-          <p className="text-sm text-neutral-400 mt-1">管理动态与静态来源的分类、权重与显隐</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            ref={addSourceRef}
-            type="button"
-            hidden={showForm}
-            onClick={event => openForm(null, event.currentTarget)}
-            className="text-sm min-h-11 px-3 py-1.5 rounded-md border border-white/15 op-85 hover:op-100 hover:border-white/20 transition-all duration-300"
-          >
-            新增来源
-          </button>
-          <Link to="/" className="inline-flex items-center min-h-11 px-2 text-sm text-neutral-300 hover:text-white">
-            返回首页
-          </Link>
-        </div>
+    <div className="max-w-narrow mx-auto pb-space-1000 pt-space-300">
+      <div className="flex flex-wrap items-center justify-between gap-space-100 mb-space-300">
+        <h1 className="text-heading font-bold tracking-tight text-strong">来源管理</h1>
+        <button
+          ref={addSourceRef}
+          type="button"
+          aria-haspopup="dialog"
+          disabled={checkingAccess}
+          onClick={event => openForm(null, event.currentTarget)}
+          className="text-body min-h-control px-space-150 rounded-control border border-accent-line bg-accent-surface text-accent hover:bg-accent-active"
+        >
+          新增来源
+        </button>
       </div>
 
-      {(showForm || editingSource) && (
-        <div
-          ref={formRef}
-          className="overflow-hidden mb-10"
-        >
-          <AddSourceForm
-            key={editingSource?.id ?? "new-source"}
-            editingSource={editingSource}
-            onSubmit={(data) => {
-              if (editingSource) {
-                updateMutation.mutate({ id: editingSource.id, ...data }, { onSuccess: closeForm })
-              } else {
-                createMutation.mutate(data, { onSuccess: closeForm })
-              }
-            }}
-            onCancelEdit={closeForm}
-            isLoading={formSaving}
-            error={editingSource ? updateMutation.error : createMutation.error}
-          />
-        </div>
-      )}
-
-      <section className="mb-14">
-        <div className="flex items-baseline justify-between mb-5">
-          <h2 className="text-sm font-medium op-60 tracking-wide">动态来源</h2>
-          {!sourcesError && !isLoading && <span className="text-xs text-neutral-400">{allSources.length} 项</span>}
-        </div>
-
-        {isLoading ? (
-          <p role="status" className="text-sm text-neutral-400">正在加载动态来源…</p>
-        ) : sourcesError && !allSources.length ? (
-          <div role="status" className="flex items-center gap-3 text-sm text-neutral-300">
-            <span>无法加载动态来源。</span>
-            <button type="button" onClick={() => refetch()} className="min-h-11 text-red-300 underline">重试</button>
+      <section className="mb-space-400" aria-labelledby="dynamic-sources-heading">
+        <h2 id="dynamic-sources-heading" className="text-reading font-semibold text-strong mb-space-100">动态来源</h2>
+        <div className="admin-source-grid">
+          <div className="admin-source-head text-caption">
+            <span>来源</span>
+            <span>最后成功更新</span>
           </div>
-        ) : !allSources.length ? (
-          <div className="flex items-center gap-3 text-sm text-neutral-400">
-            <span>暂无动态来源。</span>
-            <button type="button" hidden={showForm} onClick={event => openForm(null, event.currentTarget)} className="min-h-11 text-red-300 underline">新增第一个来源</button>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-px rounded-xl overflow-hidden border border-white/5">
-            {allSources.map(source => (
-              <SourceRow
-                key={source.id}
-                source={source}
-                onToggle={() => updateMutation.mutate({
-                  id: source.id,
-                  is_active: source.is_active ? 0 : 1,
-                })}
-                onEdit={trigger => openForm(source, trigger)}
-                onDelete={() => {
-                  if (confirm(`确定要删除「${source.name}」吗？`)) {
-                    deleteMutation.mutate(source.id)
-                  }
-                }}
-                isUpdating={formSaving || updatingDynamicIds.has(source.id)}
-              />
+
+          <ul className="admin-source-items" aria-busy={sourcesPending}>
+            {sourcesPending ? (
+              Array.from({ length: SOURCES_PER_PAGE }, (_, index) => (
+                <li key={index} aria-hidden="true"><SourceSkeletonRow /></li>
+              ))
+            ) : !allSources.length ? (
+              <li className="flex items-center gap-space-150 p-space-200 text-body text-muted">
+                <span>{sourcesError ? "无法加载动态来源。" : "暂无动态来源。"}</span>
+                {sourcesError && (
+                  <button type="button" onClick={() => refetch()} className="min-h-control text-accent underline">重试</button>
+                )}
+              </li>
+            ) : visibleSources.map(source => (
+              <li key={source.id}>
+                <SourceRow source={source} status={statusById.get(source.id)} onEdit={trigger => openForm(source, trigger)} />
+              </li>
             ))}
+          </ul>
+
+          <div className="admin-source-foot text-caption">
+            <span role="status">
+              {sourcesPending
+                ? "正在加载动态来源…"
+                : lastPage > 0 ? `${start + 1}–${start + visibleSources.length} / ${allSources.length} 个来源` : `共 ${allSources.length} 个来源`}
+            </span>
+            {lastPage > 0 && (
+              <nav className="flex gap-space-050" aria-label="动态来源分页">
+                <button type="button" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}
+                  className="min-h-control min-w-control rounded-control hover:bg-hover disabled:opacity-35" aria-label="上一页">
+                  <span className="i-ph:caret-left-bold" aria-hidden="true" />
+                </button>
+                <button type="button" disabled={currentPage === lastPage} onClick={() => setPage(currentPage + 1)}
+                  className="min-h-control min-w-control rounded-control hover:bg-hover disabled:opacity-35" aria-label="下一页">
+                  <span className="i-ph:caret-right-bold" aria-hidden="true" />
+                </button>
+              </nav>
+            )}
           </div>
-        )}
+        </div>
       </section>
 
       <StaticSourceManager isAdmin={adminCheck?.isAdmin === true} />
 
-      {adminCheck?.isAdmin && <CategoryPreview />}
+      <CategoryPreview checkingAccess={checkingAccess} />
+
+      <Dialog.Root open={editor !== null} onOpenChange={open => { if (!open) requestClose() }}>
+        {editor && (
+          <Dialog.Portal>
+            <Dialog.Overlay className="admin-dialog-overlay" />
+            <Dialog.Content
+              ref={dialogRef}
+              className="admin-dialog"
+              aria-modal="true"
+              aria-describedby={undefined}
+              onOpenAutoFocus={event => {
+                const field = dialogRef.current?.querySelector<HTMLInputElement>("#source-feed:not(:disabled), #source-subdomain, #source-discover")
+                if (!field) return
+                event.preventDefault()
+                field.focus({ preventScroll: true })
+              }}
+              onCloseAutoFocus={event => {
+                event.preventDefault()
+                const trigger = formTriggerRef.current
+                const target = trigger?.isConnected ? trigger : addSourceRef.current
+                target?.focus({ preventScroll: true })
+                formTriggerRef.current = null
+              }}
+            >
+              <div className="flex shrink-0 items-center justify-between gap-space-100 px-space-200 py-space-100 border-b border-line">
+                <Dialog.Title className="text-reading font-semibold text-strong break-words min-w-0">
+                  {editor.source?.name ?? "新增来源"}
+                </Dialog.Title>
+                <button type="button" onClick={requestClose} disabled={formSaving}
+                  className="grid size-control shrink-0 place-items-center rounded-control text-muted hover:bg-hover" aria-label="关闭">
+                  <span className="i-ph:x" aria-hidden="true" />
+                </button>
+              </div>
+              {confirmDiscard && (
+                <div className="flex flex-wrap items-center justify-between gap-space-100 px-space-200 py-space-100 border-b border-line" role="group" aria-label="未保存的修改">
+                  <span role="alert" className="text-body">放弃未保存的修改？</span>
+                  <div className="flex gap-space-100">
+                    <button type="button" className="min-h-control px-space-100 text-body hover:bg-hover rounded-control" onClick={() => setConfirmDiscard(false)}>继续编辑</button>
+                    <button type="button" className="min-h-control px-space-100 text-body rounded-control bg-accent-surface text-accent hover:bg-accent-active" onClick={closeForm}>放弃修改</button>
+                  </div>
+                </div>
+              )}
+              <div className="admin-dialog-scroll">
+                <AddSourceForm
+                  editingSource={editor.source}
+                  issue={editor.source?.is_active ? getSourceStatusLabel(statusById.get(editor.source.id)) : undefined}
+                  onSubmit={(data) => {
+                    if (editor.source) {
+                      updateMutation.mutate({ id: editor.source.id, ...data }, { onSuccess: closeForm })
+                    } else {
+                      createMutation.mutate(data, { onSuccess: closeForm })
+                    }
+                  }}
+                  onDelete={editor.source ? () => {
+                    if (!editor.source) return
+                    deleteMutation.mutate(editor.source.id, {
+                      onSuccess: () => {
+                        formTriggerRef.current = addSourceRef.current
+                        closeForm()
+                      },
+                    })
+                  } : undefined}
+                  onCancelEdit={requestClose}
+                  isLoading={formSaving}
+                  error={deleteMutation.error ?? (editor.source ? updateMutation.error : createMutation.error)}
+                />
+              </div>
+            </Dialog.Content>
+          </Dialog.Portal>
+        )}
+      </Dialog.Root>
     </div>
   )
 }

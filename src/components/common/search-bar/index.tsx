@@ -6,6 +6,7 @@ import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import pinyin from "@shared/pinyin.json"
 import { sanitizeHttpUrl } from "@shared/url"
+import { narrowViewportQuery } from "~/styles/breakpoints"
 import { CardWrapper } from "~/components/column/card"
 import { searchDraftKey } from "~/hooks/useSearch"
 import { getSourceIconUrl } from "~/utils/source-icon"
@@ -233,24 +234,24 @@ export function SearchBar() {
         >
           <Dialog.Title className="sr-only">搜索新闻和来源</Dialog.Title>
           <Command label="搜索新闻和来源" value={value} onValueChange={setPreferredValue} shouldFilter={false}>
-            <div className="flex items-center border-b border-white/10 pr-3">
+            <div className="flex items-center gap-space-050 border-b border-line p-space-050">
               <Command.Input
                 ref={inputRef}
                 aria-label="搜索新闻和来源"
-                placeholder="搜索新闻或来源"
+                placeholder="搜索新闻或来源…"
                 value={query}
                 onValueChange={setQuery}
               />
-              <button type="button" onClick={() => toggle(false)} onKeyDown={keepNativeActivation} aria-label="关闭搜索" className="w-11 h-11 shrink-0 flex items-center justify-center rounded-lg text-neutral-400 hover:text-white hover:bg-white/5">
-                <span className="i-ph:x text-lg" aria-hidden="true" />
+              <button type="button" onClick={() => toggle(false)} onKeyDown={keepNativeActivation} aria-label="关闭搜索" className="w-control h-control shrink-0 flex items-center justify-center rounded-control text-muted hover:text-strong hover:bg-hover">
+                <span className="i-ph:x text-reading" aria-hidden="true" />
               </button>
             </div>
-            <p className="px-4 pt-3 text-xs text-neutral-400">选择来源可关注或取消关注；选择新闻可打开原文。</p>
+            <p className="px-space-200 pt-space-150 text-caption text-muted">选择来源可关注或取消关注；选择新闻可打开原文。</p>
             <div className="search-panes">
               <div className="search-results">
-                <p className="search-status text-sm text-neutral-400" role="status">{status}</p>
+                <p className="search-status text-body text-muted" role="status">{status}</p>
                 {(searchFailed || (directoryUnavailable && directoryError)) && (
-                  <button type="button" className="self-start min-h-11 mx-4 text-sm text-red-300 underline" onKeyDown={keepNativeActivation} onClick={() => {
+                  <button type="button" className="self-start min-h-control mx-space-200 text-body text-accent underline" onKeyDown={keepNativeActivation} onClick={() => {
                     inputRef.current?.focus()
                     if (searchFailed) void refetch()
                     else void reloadDirectory()
@@ -314,19 +315,19 @@ function SourceItem({ item, metadata }: {
       keywords={[item.name, item.title ?? "", item.pinyin]}
       value={item.id}
       aria-label={`${item.name}，${isFocused ? "已关注，选择以取消关注" : "选择以关注"}`}
-      className="flex justify-between items-center p-2 rounded-md hover:bg-white/[0.05] aria-selected:bg-white/[0.08]"
+      className="flex justify-between items-center p-space-100 rounded-control hover:bg-hover aria-selected:bg-hover"
       onSelect={toggleFocus}
     >
-      <span className="flex gap-2 items-center">
+      <span className="flex gap-space-100 items-center">
         <span
-          className={$("w-4 h-4 rounded-md bg-cover")}
+          className={$("w-icon h-icon rounded-control bg-cover")}
           style={getIconStyle(item.id, metadata)}
         />
         <span>{item.name}</span>
-        <span className="text-xs text-neutral-300 self-end mb-3px">{item.title}</span>
+        <span className="text-caption text-default self-end mb-space-050">{item.title}</span>
       </span>
-      <span className="flex items-center gap-1 text-xs text-neutral-400">
-        <span className={$(isFocused ? "i-ph:star-fill text-amber-400" : "i-ph:star-duotone")} aria-hidden="true" />
+      <span className="flex items-center gap-space-050 text-caption text-muted">
+        <span className={$(isFocused ? "i-ph:star-fill text-warning" : "i-ph:star-duotone")} aria-hidden="true" />
         {isFocused ? "已关注" : "关注"}
       </span>
     </Command.Item>
@@ -342,17 +343,16 @@ function NewsItemRow({ item, metadata }: { item: any, metadata: any }) {
   return (
     <Command.Item
       value={articleValue(item)}
-      className="news-result cursor-pointer rounded-md hover:bg-white/[0.05] aria-selected:bg-white/[0.08]"
+      className="news-result cursor-pointer rounded-control hover:bg-hover aria-selected:bg-hover"
       onSelect={() => {
-        const width = window.innerWidth
-        const rawUrl = width < 768 ? item.mobileUrl || item.url : item.url
+        const rawUrl = window.matchMedia(narrowViewportQuery).matches ? item.mobileUrl || item.url : item.url
         const safeUrl = sanitizeHttpUrl(rawUrl)
         if (safeUrl) window.open(safeUrl, "_blank", "noopener,noreferrer")
       }}
     >
       <span className="result-title">{item.title}</span>
       <span className="result-meta">
-        <span className="w-4 h-4 rounded-md bg-cover shrink-0" style={getIconStyle(item.sourceId, metadata)} />
+        <span className="w-icon h-icon rounded-control bg-cover shrink-0" style={getIconStyle(item.sourceId, metadata)} />
         <span className="min-w-0 truncate">{item.sourceName}</span>
         {item.pubDate && <span className="ml-auto shrink-0">{relativeTime}</span>}
       </span>

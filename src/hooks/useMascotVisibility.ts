@@ -1,6 +1,6 @@
 import { safeStorage } from "@shared/storage"
 import { atomWithStorage, createJSONStorage } from "jotai/utils"
-import { compactReaderQuery } from "~/utils"
+import { compactReaderQuery } from "~/styles/breakpoints"
 import { useMedia } from "~/hooks/useClientUtils"
 
 const preference = atomWithStorage<boolean | null>(

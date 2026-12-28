@@ -5,39 +5,39 @@ export function Footer() {
   const isSelahPage = location.pathname.startsWith("/selah")
 
   return (
-    <div className="flex flex-col items-center justify-center gap-3 text-center text-xs text-neutral-400">
+    <div className="flex flex-col items-center justify-center gap-space-150 text-center text-caption text-muted">
       {/* Dynamic Selah System / Return Pill Callout */}
-      <div className="my-1">
+      <div className="my-space-050">
         {isSelahPage ? (
           <Link
             to="/"
-            className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/[0.05] border border-white/15 text-neutral-300 hover:bg-white/10 hover:border-white/25 hover:text-white transition-all group shadow-sm cursor-pointer"
+            className="inline-flex items-center gap-space-100 px-space-200 py-space-075 rounded-full bg-hover border border-line-strong text-default hover:bg-hover hover:border-line-strong hover:text-strong transition-colors group shadow-raised cursor-pointer"
           >
-            <span className="i-ph:arrow-left-bold text-xs text-neutral-400 group-hover:-translate-x-0.5 transition-transform" />
-            <span className="font-sans font-medium text-xs">返回 NewsHub 发现首页</span>
+            <span className="i-ph:arrow-left-bold text-caption text-muted group-hover:-translate-x-space-025 transition-transform" />
+            <span className="font-sans font-medium text-caption">返回 NewsHub 发现首页</span>
           </Link>
         ) : (
           <Link
             to="/selah"
-            className="inline-flex items-center gap-2 px-4 py-1.5 text-neutral-400 hover:text-white transition-colors group"
+            className="inline-flex items-center gap-space-100 px-space-200 py-space-075 text-muted hover:text-strong transition-colors group"
           >
-            <span className="i-ph:circles-three-plus-duotone text-sm" />
-            <span className="font-sans font-medium text-xs">探索 Selah 阅读工具体系</span>
-            <span className="i-ph:arrow-right-bold text-[10px] group-hover:translate-x-0.5 transition-transform text-neutral-400 group-hover:text-white" />
+            <span className="i-ph:circles-three-plus-duotone text-body" />
+            <span className="font-sans font-medium text-caption">探索 Selah 阅读工具体系</span>
+            <span className="i-ph:arrow-right-bold text-caption group-hover:translate-x-space-025 transition-transform text-muted group-hover:text-strong" />
           </Link>
         )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-center gap-3 text-neutral-400">
-        <Link to="/about" className="hover:text-neutral-200 transition-colors">
+      <div className="flex flex-wrap items-center justify-center gap-space-150 text-muted">
+        <Link to="/about" className="hover:text-default transition-colors">
           关于 NewsHub
         </Link>
-        <span className="text-neutral-700">•</span>
-        <a href="/llms.txt" target="_blank" rel="noopener noreferrer" className="hover:text-neutral-200 transition-colors">
+        <span className="text-subtle">•</span>
+        <a href="/llms.txt" target="_blank" rel="noopener noreferrer" className="hover:text-default transition-colors">
           llms.txt (GEO)
         </a>
-        <span className="text-neutral-700">•</span>
-        <a href="/sitemap.xml" target="_blank" rel="noopener noreferrer" className="hover:text-neutral-200 transition-colors">
+        <span className="text-subtle">•</span>
+        <a href="/sitemap.xml" target="_blank" rel="noopener noreferrer" className="hover:text-default transition-colors">
           Sitemap
         </a>
       </div>
@@ -47,7 +47,7 @@ export function Footer() {
           href="https://postsoma-2050.website/"
           target="_blank"
           rel="noopener noreferrer"
-          className="text-neutral-300 hover:text-white transition-colors underline underline-offset-2"
+          className="text-default hover:text-strong transition-colors underline"
         >
           postsoma-2050
         </a>
